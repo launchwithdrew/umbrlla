@@ -12,6 +12,7 @@ What the business does, where, for whom, how customers reach it, and how a job o
 - when it works: days, hours, seasons, busy and slow times
 - how many people and how the work is split (crews, teams, chairs, departments)
 - how customers find the business and reach it: calls, texts, email, walk-ins, website, booking page, referrals
+- what the public is told about the business and where: the website, Google, Yelp, ChatGPT and other listings
 - the business end to end, stage by stage: how a lead arrives, the sale, onboarding, the work, invoicing, and support after; for each stage, who does it and in which tool
 - work that repeats on a schedule: weekly, monthly, seasonal, yearly
 - how often and when invoices go out, if the business invoices
@@ -20,7 +21,7 @@ What the business does, where, for whom, how customers reach it, and how a job o
 
 Every system the business runs on, who owns each account, where each kind of information lives, and where things break between them.
 
-- each tool: email, phone and texting, calendar or booking, invoicing and payments, bookkeeping, point of sale, files, website, customer list, the software of the trade, AI tools
+- each tool: email, phone and texting, calendar or booking, invoicing and payments, bookkeeping, point of sale, files, website, customer list, the software of the trade, AI tools, and what each costs a month
 - for each: what it is used for, who uses it, and whose name the account is in (the business, the owner personally, an outside person)
 - where each kind of information lives: customers, the schedule, money, files, notes
 - who can log in to what (never the logins themselves)
