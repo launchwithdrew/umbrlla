@@ -12,6 +12,7 @@ What the business does, where, for whom, how customers reach it, and how a job o
 - when it works: days, hours, seasons, busy and slow times
 - how many people and how the work is split (crews, teams, chairs, departments)
 - how customers find the business and reach it: calls, texts, email, walk-ins, website, booking page, referrals
+- who answers calls, texts and messages, when they get to them, and how fast a customer hears back
 - what the public is told about the business and where: the website, Google, Yelp, ChatGPT and other listings
 - the business end to end, stage by stage: how a lead arrives, the sale, onboarding, the work, invoicing, and support after; for each stage, who does it and in which tool
 - work that repeats on a schedule: weekly, monthly, seasonal, yearly
