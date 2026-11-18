@@ -22,3 +22,5 @@ Before you finish, go down coverage.md once more. Any question you have not put 
 Last, leave a weekly Cowork scheduled task to check the brain (Cowork offers hourly, daily, weekly, on weekdays or manually; support.claude.com/en/articles/13854387). Its prompt says: look for facts gone old, facts that disagree with each other or with the business's recent email, calendar and files, and every open gap; write the questions for the owner together in one document in the brain; change no price, fee or policy fact, only mark it to check.
 
 When you finish, tell the owner in a few lines what the brain holds, which gaps are open, and their to-do list.
+
+Give the owner one line to paste into their account's Instructions (Settings > Your Claude > Instructions), with the brain's real folder name: "Our company brain is the folder "<business name> - Company Brain" in our Google Drive. When I tell you something about the business has changed, update it there." Each person who uses Claude for the business pastes it into their own account.
