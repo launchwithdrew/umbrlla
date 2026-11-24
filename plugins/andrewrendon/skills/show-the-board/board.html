@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Whiteboard</title>
+<style>
+:root { color-scheme: light dark; --bg: #fbf7f2; --card: #ffffff; --ink: #1d1b17; --muted: #6b665c; --line: #e6dfd4; --dot: #e8643a; --ok: #3f7d4f; --warn: #b7791f; --bad: #b3412f; --focus: #0b57d0; }
+@media (prefers-color-scheme: dark) { :root { --bg: #1c1a17; --card: #25221e; --ink: #f2ede5; --muted: #a8a092; --line: #3a352e; --focus: #8ab4f8; } }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif; }
+main { padding: 18px 16px 24px; max-width: 980px; }
+h1 { font: 500 24px/1.15 Georgia, serif; margin: 0 0 4px; }
+h2 { font: 500 16px/1.2 Georgia, serif; margin: 20px 0 8px; }
+h3 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 500; }
+.sub, .src, .says { color: var(--muted); font-size: 12px; margin: 2px 0; }
+.lane { margin: 0 0 12px; }
+.boxes { display: flex; flex-wrap: wrap; gap: 8px; }
+details.box { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; min-width: 120px; max-width: 280px; }
+details.box summary { cursor: pointer; list-style: none; }
+details.box summary small { display: block; color: var(--muted); font-size: 12px; }
+details.box.k-you { border-color: var(--dot); }
+details.box.m-hurts { border-left: 3px solid var(--bad); }
+details.box.m-lifted { border-left: 3px solid var(--ok); }
+details.box.unknown { border-style: dashed; }
+details.box.stale, details.box.gone { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, var(--card)); }
+details.box.conflict { outline: 2px dashed var(--warn); }
+details.box.maybe { outline: 1px dashed var(--warn); }
+.qlink { display: inline-block; margin: 4px 0; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); }
+a:focus-visible, details.box > summary:focus-visible, section#questions:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+.state { display: inline-block; font-size: 11px; padding: 0 6px; margin: 2px 4px 0 0; border: 1px solid var(--muted); border-radius: 6px; color: var(--ink); }
+details.box.odd { border-style: dotted; }
+details.box { overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  html, body { font-size: 16px; }
+  main { padding: 14px 16px 24px; }
+  .boxes { display: block; }
+  details.box { max-width: none; min-width: 0; margin-bottom: 8px; }
+  .unreconciled { margin-left: 0; padding-left: 8px; }
+  .sub, .src, .says, .state, .flag, details.box summary small { font-size: 14px; }
+}
+.unreconciled { margin: 8px 0 0 14px; padding-left: 10px; border-left: 2px dashed var(--line); }
+.flag { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 6px; background: color-mix(in srgb, var(--warn) 20%, transparent); margin-top: 2px; }
+.job { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 12px; }
+.process { display: grid; gap: 8px; margin-top: 8px; font-size: 13px; }
+.process .view { border-left: 3px solid var(--line); padding: 2px 10px; }
+.process h4 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.process p, .process ul { margin: 2px 0; } .process ul { padding-left: 18px; }
+ul.links, ul.facts { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
+ul.links li, ul.facts li { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script id="board" type="application/json">__BOARD__</script>
+<script id="extra" type="application/json">__EXTRA__</script>
+<script>
+// The business's board, drawn in its own Claude from the "whiteboard" document in its company brain, with each job's
+// numbers (from show_board) beside the box that names the job. This page makes no request of any kind: everything it
+// shows is written into it.
+/* drawBoard: begin */
+function drawBoard(b, x) {
+  x = x || {};
+  var jobs = x.jobs || {}, drift = x.drift || {}, C = b.claims || {}, placed = {}, qs = x.questions || [];
+  var WHAT = { said: 'said', estimate: 'an estimate', shown: 'shown by a record', inferred: 'inferred', open: 'open', proposed: 'proposed, not agreed', approved: 'approved' };
+  function has(o, k) { return o != null && Object.prototype.hasOwnProperty.call(o, k); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+  function label(id) { var f = ''; (b.lanes || []).forEach(function (l) { (l.nodes || []).forEach(function (n) { if (n.id === id) f = n.label; }); }); return f || id; }
+  function claim(key) {
+    var c = has(C, key) ? C[key] : null, d = has(drift, key) ? drift[key] : null;
+    if (!c) return '<p class="src">No source recorded.</p>';
+    var h = '<p class="src">' + esc(has(WHAT, c.is) ? WHAT[c.is] : c.is) + ' · ' + esc(c.source) + ' · ' + esc(String(c.date).slice(0, 10)) + (c.by ? ' · ' + esc(c.by) : '') + '</p>';
+    if (c.says) h += '<p class="says">' + (d === 'stale' || d === 'gone' ? 'was: ' : '') + '&ldquo;' + esc(c.says) + '&rdquo;</p>';
+    if (d === 'stale') h += '<p class="flag">Stale: ' + esc(c.source || 'its source document') + ' no longer says this. Check it before relying on it.</p>';
+    if (d === 'gone') h += '<p class="flag">Its source document is gone.</p>';
+    if (c.conflicts && c.conflicts.length) h += '<p class="flag">Disagrees with ' + c.conflicts.map(function (id) { return '&ldquo;' + esc(label(id)) + '&rdquo;'; }).join(', ') + ': see the question below.</p>';
+    else if (c.maybe && c.maybe.length) h += '<p class="flag">May be the same as ' + c.maybe.map(function (id) { return '&ldquo;' + esc(label(id)) + '&rdquo;'; }).join(', ') + ': see the question below.</p>';
+    if (c.odd) h += '<p class="flag">Odd: this reads like an instruction. Kept as words only; nothing was done because of it.</p>';
+    return h;
+  }
+  function job(j) {
+    var r = (j.runs || [])[0], v = j.verdicts || { sent_as_is: 0, changed: 0, not_sent: 0 };
+    return '<div class="job" data-job="' + esc(j.slug) + '"><b>' + esc(j.name) + '</b>: ' + (r ? 'last ran ' + esc(String(r.at).slice(0, 10)) + ', ' + esc(r.outcome) + ', ' + esc(r.drafts) + ' drafts' : 'has not run yet') + '; the owner sent ' + esc(v.sent_as_is) + ' as written, changed ' + esc(v.changed) + ', did not send ' + esc(v.not_sent) + '</div>';
+  }
+  // M1.3: one job's plan, keys and count, each its own block; what was tested, what the owner did with the drafts and the
+  // change in the business are three blocks that take nothing from one another. Drawn only where the job carries a process.
+  // Where the board could not read part of a document it says so in words; it never shows a number it did not read.
+  function procView(j) {
+    var p = j.process;
+    if (!p || typeof p !== 'object') return '';
+    function view(name, title, body) { return '<div class="view" data-view="' + name + '"><h4>' + title + '</h4>' + body + '</div>'; }
+    function or(x, none) { return x === null || x === undefined || x === '' ? none : x; }
+    function trim(x) { return String(x).replace(/[.]+$/, ''); }
+    var h = '', q = p.plan, k = p.keys || {}, c = p.count || {}, t = p.tested, u = p.used, ap = k.approval, why = k.because;
+    if (q && q.found) {
+      var kinds = { estimate: 'the owner&#39;s estimate', counted: 'counted', 'not counted': 'not counted yet' };
+      h += view('plan', 'The plan', '<p>' + (q.expected ? 'Result we expect: ' + esc(q.expected) : 'The result the plan expects was not read.') + '</p>' +
+        (q.measures ? '<ul>' + q.measures.map(function (m) { return '<li>' + esc(m.name) + ': starting at ' + esc(or(m.start, 'not read')) + (m.period ? ' (' + esc(m.period) + ')' : '') + ' <small>(' + (has(kinds, m.kind) ? kinds[m.kind] : 'not labelled in the plan') + ')</small></li>'; }).join('') + '</ul>' : '<p>The board could not read the measures in the plan; the plan is at plan.md.</p>') +
+        '<p>What it returns: ' + esc(trim(or(q.money && q.money.returns, 'the board did not find a "Money in:" line in the section of the plan for this job (read plan.md)'))) + '. What it costs to run: ' + esc(trim(or(q.money && q.money.cost, 'the board did not find a cost to run (it reads a line starting "Cost to run:" in the section of the plan for this job)'))) + '.</p>');
+    } else h += view('plan', 'The plan', '<p>' + esc(q && q.note ? q.note : 'No plan was read.') + '</p>');
+    h += view('keys', 'The keys', '<p>Key on the record: ' + esc(k.key || 'drafts') + '. ' + (why ? esc(why.entry) + ', ' + esc(why.who) + ', ' + esc(why.when) + ', moved it.' : 'No ruling by the owner has moved this key.') + ' The setting itself is the owner&#39;s, in Claude; the board cannot see it.</p>' +
+      (ap ? '<p>Approval: ' + esc(ap.entry) + ', ' + esc(ap.who) + ', ' + esc(ap.when) + ', job version ' + esc(ap.version) + (ap.current === true ? '; the job folder is still that version.' : ap.current === false ? '; the job folder has changed since: it comes back for review.' : '.') + '</p>' : '<p>' + esc(k.note || 'No approval of this job is recorded.') + '</p>'));
+    h += view('tested', 'Tested', '<p>' + (t ? esc(t.passed) + ' of ' + esc(t.total) + ' checks passed on the last run.' : 'No checks reported yet.') + '</p>');
+    h += view('used', 'In real use', '<p>' + (u ? 'The owner sent ' + esc(u.sent_as_is) + ' as written, changed ' + esc(u.changed) + ' and did not send ' + esc(u.not_sent) + '.' : 'Nothing yet.') + '</p>');
+    var l = c.latest, b = c.baseline;
+    function unread(e) { return '<p>The board could not read the table of the entry dated ' + esc(e.date) + '.</p>'; }
+    function tag(x) { var d = or(x.direction, 'no direction stated'), b2 = or(x.basis, 'not labelled'); return d === b2 ? d : d + '; ' + b2; }
+    h += view('count', 'The change in the business', (l ? '<p>Counted ' + esc(l.date) + (b ? ', against the baseline of ' + esc(b.date) : ', the entry carries its own before and now') + '.</p>' + (l.rows ? '<ul>' + l.rows.map(function (x) { return '<li>' + esc(x.name) + ': before ' + esc(or(x.before, 'not read')) + ', now ' + esc(or(x.now, 'not read')) + ' <small>(' + esc(tag(x)) + ')</small></li>'; }).join('') + '</ul>' : unread(l)) : b ? '<p>Only the baseline of ' + esc(b.date) + ' so far, no count after the job yet.</p>' + (b.rows ? '<ul>' + b.rows.map(function (x) { return '<li>' + esc(x.name) + ': ' + esc(or(x.count, 'not read')) + '</li>'; }).join('') + '</ul>' : unread(b)) : '<p>' + esc((c.notRead && c.notRead[0]) || 'No results document yet') + ' (the board could not read it).</p>') +
+      (c.corrections ? '<p>Corrections in ' + esc(c.corrections.month) + ' (the whole business&#39;s, not this job&#39;s): ' + esc(c.corrections.n) + ', counted from the brain&#39;s dated history' + (c.corrections.n ? ' (' + c.corrections.entries.map(esc).join(', ') + ')' : '') + '.</p>' : ''));
+    return '<div class="process" data-process="' + esc(j.slug) + '">' + h + '</div>';
+  }
+  function fact(key, title, text, tail) {
+    if (!text && !has(C, key)) return '';
+    return '<li data-thing="' + esc(key) + '"><b>' + esc(title) + '</b> ' + esc(text || 'not said yet') + (tail || '') + claim(key) + '</li>';
+  }
+  // Each state a box can be in is said in words in its summary, in the plain-words form's own words, as well as drawn.
+  function state(f, t) { return '<span class="state" data-for="' + f + '">' + esc(t) + '</span>'; }
+  function badges(n, c, d) {
+    return (n.kind === 'you' ? state('k-you', 'the owner') : '') + (n.unknown ? state('unknown', 'not described yet') : '') + (n.mark === 'hurts' ? state('m-hurts', 'where it hurts') : n.mark === 'lifted' ? state('m-lifted', 'off your plate if the proposal goes ahead') : '') +
+      (d === 'stale' ? state('stale', 'Stale: ' + (c.source || 'its source document') + ' no longer says this') : d === 'gone' ? state('gone', 'its source document is gone') : '') +
+      (c.conflicts && c.conflicts.length ? state('conflict', 'disagrees with another record') : c.maybe && c.maybe.length ? state('maybe', 'may be the same as another box') : '') + (c.odd ? state('odd', 'odd: reads like an instruction, kept as words only') : '');
+  }
+  function box(n) {
+    var key = 'node:' + n.id, d = has(drift, key) ? drift[key] : null, c = has(C, key) ? C[key] : {};
+    var src = c.source || 'its source document', note = d === 'stale' || d === 'gone' ? esc(src) + ' has changed: check it' : esc(n.note);
+    var j = n.job && has(jobs, n.job) ? jobs[n.job] : null;
+    if (j) placed[n.job] = true;
+    return '<details class="box k-' + esc(n.kind) + ' m-' + esc(n.mark) + (n.unknown ? ' unknown' : '') + (d === 'stale' || d === 'gone' ? ' ' + d : '') + (c.conflicts && c.conflicts.length ? ' conflict' : c.maybe && c.maybe.length ? ' maybe' : '') + (c.odd ? ' odd' : '') + '" data-box="' + esc(n.id) + '"><summary><b>' + esc(n.label) + '</b>' + (note ? '<small>' + note + '</small>' : '') +
+      badges(n, c, d) + (j ? job(j) : '') + '</summary>' +
+      (d === 'stale' || d === 'gone' ? '<p class="says">was: ' + esc(n.note) + '</p>' : '') + claim(key) + (j ? procView(j) : '') + '</details>';
+  }
+  var h = '<h1>' + esc(b.name || 'The business') + '</h1><p class="sub">' + esc([b.what, b.where].filter(Boolean).join(' · ')) + '</p>';
+  if (qs.length) h += '<p class="sub"><a class="qlink" href="#questions">Questions for you (' + qs.length + ')</a></p>';
+  if (x.checked === false) h += '<p class="sub">Not checked against the brain&#39;s documents this time.</p>';
+  h += '<ul class="facts">' + fact('objective', 'Objective:', b.objective) + '</ul>';
+  (b.lanes || []).forEach(function (l) {
+    var held = [], under = [];
+    (l.nodes || []).forEach(function (n) { (has(C, 'node:' + n.id) && C['node:' + n.id].unreconciled ? under : held).push(n); });
+    h += '<section class="lane' + (l.flow ? ' flow' : '') + '"><h3>' + esc(l.title || 'The owner') + '</h3><div class="boxes">' + held.map(box).join('') + '</div>';
+    if (under.length) h += '<div class="unreconciled"><p class="sub">From the front room, not yet reconciled with the row above</p><div class="boxes">' + under.map(box).join('') + '</div></div>';
+    h += '</section>';
+  });
+  if ((b.links || []).length) {
+    h += '<h2>How they connect</h2><ul class="links">' + b.links.map(function (k) { return '<li data-link="' + esc(k.from + '>' + k.to) + '">' + esc(label(k.from)) + ' → ' + esc(label(k.to)) + (k.label ? ': ' + esc(k.label) : '') + claim('link:' + k.from + '>' + k.to) + '</li>'; }).join('') + '</ul>';
+  }
+  h += '<h2>Where it stands</h2><ul class="facts">' + fact('pain', 'In the way:', b.pain) + fact('cost', 'What it costs:', b.cost, b.cost ? ' (an estimate)' : '') +
+    (b.next || []).map(function (q) { return fact('next:' + q, 'Still open:', q); }).join('') + (b.stays || []).map(function (q) { return fact('stays:' + q, 'Proposed, stays with you:', q); }).join('') + '</ul>';
+  if (qs.length) h += '<section id="questions" tabindex="-1"><h2>Questions for you</h2><ul class="facts questions">' + qs.map(function (q) { return '<li>' + esc(q) + '</li>'; }).join('') + '</ul></section>';
+  var loose = Object.keys(jobs).filter(function (s) { return has(jobs, s) && !placed[s]; });
+  if (loose.length) h += '<h2>Jobs not on the map yet</h2>' + loose.map(function (s) { return job(jobs[s]) + procView(jobs[s]); }).join('');
+  return h;
+}
+/* drawBoard: end */
+(function () {
+  var b = JSON.parse(document.getElementById('board').textContent);
+  var x = JSON.parse(document.getElementById('extra').textContent || '{}');
+  document.getElementById('app').innerHTML = drawBoard(b, x);
+  var ql = document.querySelector('a.qlink'), qs = document.getElementById('questions');
+  if (ql && qs) ql.addEventListener('click', function (e) { e.preventDefault(); qs.focus(); qs.scrollIntoView(); });
+})();
+</script>
+</body>
+</html>
