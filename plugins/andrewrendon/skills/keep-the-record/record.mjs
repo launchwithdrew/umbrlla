@@ -27,7 +27,8 @@
 //       exit 0 when every entry, in every section, carries who, when and version; 1 when one does not
 //
 // Versions. A document's version: the first 12 hex characters of the sha256 of its bytes. A job's version: the sha256 of,
-// for every file of its folder, nested ones too, except proof.md and the folders runs/ and questions/, in path order, the
+// for every file of its folder, nested ones too, except proof.md and the folders runs/, questions/, pieces/ and published/ (a job that writes
+// one piece saves a new one each week; steps.md, the owner's own steps, is bound), in path order, the
 // path, a NUL byte, the bytes, a NUL byte; the first 12 hex characters. An approval does not cover each tool's own setting in
 // Claude, the scheduled task's saved copy of the prompt, or the brain documents the job reads.
 // The owner is the person the people document names under its "Owner" heading. An approval, a ruling and the settling of a
@@ -72,7 +73,7 @@ export function docVersion(file) { return sha12(readFileSync(file)); }
 function jobFiles(dir, base = dir) {
   return readdirSync(dir).sort().flatMap((x) => {
     const p = join(dir, x), rel = relative(base, p);
-    if (statSync(p).isDirectory()) return base === dir && ['runs', 'questions'].includes(x) ? [] : jobFiles(p, base);
+    if (statSync(p).isDirectory()) return base === dir && ['runs', 'questions', 'pieces', 'published'].includes(x) ? [] : jobFiles(p, base);
     return rel === 'proof.md' ? [] : [rel];
   }).sort();
 }

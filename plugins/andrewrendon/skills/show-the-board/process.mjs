@@ -67,12 +67,12 @@ function ownerOf(people) {
   return null;
 }
 
-// A job's version, as record.mjs gives it: every file of the folder, nested ones too, except proof.md and the folders runs/ and
-// questions/, in path order: the path, a NUL byte, the bytes, a NUL byte; the first 12 hex characters of the sha256.
+// A job's version, as record.mjs gives it: every file of the folder, nested ones too, except proof.md and the folders runs/,
+// questions/, pieces/ and published/, in path order: the path, a NUL byte, the bytes, a NUL byte; the first 12 hex characters of the sha256.
 function jobFiles(dir, base = dir) {
   return readdirSync(dir).sort().flatMap((x) => {
     const p = join(dir, x), rel = relative(base, p);
-    if (statSync(p).isDirectory()) return base === dir && ['runs', 'questions'].includes(x) ? [] : jobFiles(p, base);
+    if (statSync(p).isDirectory()) return base === dir && ['runs', 'questions', 'pieces', 'published'].includes(x) ? [] : jobFiles(p, base);
     return rel === 'proof.md' ? [] : [rel];
   }).sort();
 }
