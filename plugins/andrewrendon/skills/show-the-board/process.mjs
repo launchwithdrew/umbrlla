@@ -3,10 +3,11 @@
 // show_board answered. Claude runs this in the business's own account; it reads only the files it is given, prints, writes
 // nothing and makes no request of any kind.
 //
-//   node process.mjs --brain <documents folder> --job <short name or name> [--jobs <show_board's answer>] [--jobdir <the job's folder>]
-//                    [--month yyyy-mm] [--words]
+//   node process.mjs --brain <documents folder> --job <short name or name> [--board <the counted board file>] [--pick <the pick's id>]
+//                    [--jobs <show_board's answer>] [--jobdir <the job's folder>] [--month yyyy-mm] [--words]
 //
-// --brain: the brain's documents as files <name>.md (plan, decisions, results, people). --jobs: what show_board answered (its
+// --brain: the brain's documents as files <name>.md (plan, decisions, people). --board: the counted board, saved as a file; --pick: the pick on
+// it that is this job (without it, the fact `pick` in the job folder's facts.json). --jobs: what show_board answered (its
 // structured content, saved as a file): gives the test result and what the owner did with the drafts. --jobdir: the job's
 // own folder (beside the brain), to say whether it is still the version the owner approved. --month: the month whose
 // corrections are counted (default: this month). Prints JSON, or with --words the same in plain words.
@@ -14,11 +15,14 @@
 // What each view reads, and nothing else:
 //   plan    plan.md: the job's section, its "Result we expect", each measure with its starting number and whether it was counted or
 //           is the owner's estimate, the line "Money in:" (what it returns) and, if the plan has one, "Cost to run:".
-//   keys    decisions.md ("Rulings, approvals and reviews"): every job drafts until a ruling by the owner on the job's settings
-//           record (settings.md) moves a tool to "Needs approval" (asks) or "Always allow" (acts); the key and the entry behind it
-//           are named. The approval of the job is named with its version, and the job folder is compared with it.
-//   count   results.md: the newest dated entry's before and now for each measure, and the baseline entry; and the corrections
-//           of the month counted from decisions.md: the rows of kind ruling dated in the month.
+//   keys    decisions.md ("Rulings, approvals and reviews"): every job drafts until the owner's plain yes, for one version of the
+//           job, moves its key to asks (in Claude, the sending tool set to Always ask) or acts (the scheduled task's own lasting
+//           approval, "Allow for all scheduled runs", in Manual mode); one step takes it back (Blocked). The key and the entry
+//           behind it are named; a folder changed since the yes is drafts again until proven (M2.1); with show_board's key the
+//           lower of the two is shown. The approval of the job is named with its version, and the job folder is compared with it.
+//   count   the counted board: the pick's starting measure and each count on it, with the board format's own comparison (the same one the
+//           board page draws, never worked out here); and the corrections of the month counted from decisions.md: the rows of kind
+//           ruling dated in the month.
 //   tested  the last run's checks (show_board): passed of total. A test result, never the owner's.
 //   used    what the owner did with the drafts (show_board): sent as written, changed, did not send. Real use, never the test result.
 // The three of tested, used and the change in the business (count) are separate and never fed from one another.
@@ -27,6 +31,7 @@ import { readFileSync, existsSync, readdirSync, statSync, realpathSync } from 'n
 import { join, relative, basename } from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { compare, validate, CK_WORDS } from '../bring-in-the-board/board-format.mjs';
 
 const HEADRE = /^#{1,6}\s*[*_]*\s*Rulings, approvals and reviews\s*[*_]*\s*$/;
 const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -52,11 +57,19 @@ export function entriesOf(text) {
   return out;
 }
 // The corrections of a month, counted from the brain's dated history: the rows of kind ruling dated in that month.
-export function ruledOf(decisions, month) {
-  const ids = entriesOf(decisions).filter((e) => kindOf(e) === 'ruling' && /^\d{4}-\d\d-\d\d$/.test(e.when) && e.when.startsWith(month)).map((e) => e.entry);
+export function ruledOf(decisions, month, win = null) {
+  const inside = (w) => (win ? w >= win.from && w < win.to : w.startsWith(month));
+  const ids = entriesOf(decisions).filter((e) => kindOf(e) === 'ruling' && /^\d{4}-\d\d-\d\d$/.test(e.when) && inside(e.when)).map((e) => e.entry);
   return { month, n: ids.length, entries: ids };
 }
-function ownerOf(people) {
+// The holds still open: a hold row that no ruling "settles". With before (a date, yyyy-mm-dd) only rows dated before it count, which is
+// what was open when a counting period ended.
+export function holdsOpenOf(decisions, before = null) {
+  const es = entriesOf(decisions).filter((e) => !before || (e.when && e.when < before));
+  const settled = (id) => es.some((x) => kindOf(x) === 'ruling' && new RegExp(`settles ${id}\\b`).test(x.version));
+  return es.filter((e) => kindOf(e) === 'hold' && !settled(e.entry)).map((e) => e.entry);
+}
+export function ownerOf(people) {
   const ls = String(people || '').split(/\r?\n/);
   const NAME = /^(?:[-*]\s*)?(?:\*\*)?([A-Z][\p{L}'’-]*(?:\s+[A-Z][\p{L}'’-]*)+)/u;
   for (let i = 0; i < ls.length; i++) {
@@ -83,31 +96,93 @@ export function jobVersion(dir) {
 }
 
 // ---- the keys ----
-// The level of a key is read only from the field record.mjs writes at the end of a ruling's Version cell, "; key=<level>; job=<the
-// job's folder name>", never from the owner's words. A ruling moves the key of the job it names and no other; a ruling that settles a
-// hold is read like any other; a ruling without the field moves nothing.
-const KEYTAG = /; key=(drafts|asks|acts); job=([a-z0-9-]+)$/;
-export function keysOf(decisions, people, { slug, jobdir } = {}) {
+// The level of a key is read only from the field record.mjs writes at the end of a Version cell, "; key=<level>; job=<the
+// job's folder name>; for=<the job's version>", never from the owner's words. It is written on an entry of kind key (record.mjs
+// key, the owner's plain yes; record.mjs takeback, anyone the people document names, back to drafts) or, the older way, on the
+// owner's ruling about the job's settings record. A move names one job and moves no other.
+// M2.1: a key is for one version of the job. When the folder is no longer the version the yes was for, the job is drafts again
+// until it is proven and the owner says yes for the new version. Given the server's key (show_board's job.key), the board shows
+// the lower of the two halves: a key the server holds above drafts with no matching yes in the brain is drafts.
+const KEYTAG = /; key=(drafts|asks|acts); job=([a-z0-9-]+)(?:; for=([0-9a-f]{12}))?$/;
+const RANK = { drafts: 0, asks: 1, acts: 2 };
+const BACK_STEP = 'In Claude, set the job\'s sending tool to Blocked on the connector\'s page, and remove it from the scheduled task\'s "Always allowed" list.';
+// The valid key moves of one job, in the record's order: a move up is the owner's (an entry of kind key, or the older ruling
+// on the job's settings record); a move back to drafts is anyone's the record script let write it (kind key), or the owner's ruling.
+export function keyMovesOf(es, owner, slug) {
+  const isOwner = (e) => !!owner && e.who.replace(/\s*\(.*$/, '').trim().toLowerCase() === owner.toLowerCase();
+  const out = [];
+  es.forEach((e, at) => {
+    const t = KEYTAG.exec(e.version || '');
+    if (!t || t[2] !== slug) return;
+    const k = kindOf(e);
+    if (!((k === 'ruling' && isOwner(e)) || (k === 'key' && (t[1] === 'drafts' || isOwner(e))))) return;
+    const said = k === 'key' ? (/ "(.*)" Asked: /.exec(e.what) || /Said: "(.*)"$/.exec(e.what) || [, ''])[1] : (/^"(.*)" Asked: /.exec(e.what) || [, ''])[1];
+    out.push({ at, level: t[1], for: t[3] || null, because: { entry: e.entry, who: e.who, when: e.when, said } });
+  });
+  return out;
+}
+// Second pass (B2): after the job changed since an earlier yes, acts needs a fresh proof of the version now: a proof entry
+// (record.mjs proved) that confirms an approval of it, written before the yes to acts.
+export function freshProofOf(es, moves, version, before = Infinity) {
+  const changed = moves.some((m) => m.level !== 'drafts' && m.for && m.for !== version);
+  if (!changed) return { needed: false, entry: null };
+  const p = es.findIndex((e, i) => i < before && kindOf(e) === 'proof' && new RegExp(`It confirms E\\d+ again \\(job ${version}\\)`).test(e.what || ''));
+  return { needed: true, entry: p >= 0 ? es[p].entry : null };
+}
+export function keysOf(decisions, people, { slug, jobdir, server } = {}) {
   const es = entriesOf(decisions), owner = ownerOf(people);
   const ap = es.filter((e) => kindOf(e) === 'approval' && e.what.includes(`(folder ${slug})`)).at(-1) || null;
+  const now = jobdir && existsSync(jobdir) ? jobVersion(jobdir) : null;
   let approval = null;
   if (ap) {
     const approved = (ap.version.match(/^job ([0-9a-f]{12})/) || [])[1] || null;
-    const now = jobdir && existsSync(jobdir) ? jobVersion(jobdir) : null;
     approval = { entry: ap.entry, who: ap.who, when: ap.when, version: approved, now, current: now && approved ? now === approved : null };
   }
-  let move = null;
-  for (const e of es) {
-    if (kindOf(e) !== 'ruling' || !owner || e.who.replace(/\s*\(.*$/, '').trim().toLowerCase() !== owner.toLowerCase()) continue;
-    const t = KEYTAG.exec(e.version || '');
-    if (!t || t[2] !== slug) continue;
-    move = { key: t[1], because: { entry: e.entry, who: e.who, when: e.when, said: (/^"(.*)" Asked: /.exec(e.what) || [, ''])[1] } };
+  const moves = keyMovesOf(es, owner, slug);
+  // The brain's half: the newest move, read one level at a time and for one version.
+  let move = moves.at(-1) || null, key = move ? move.level : 'drafts', note = '';
+  if (move && key !== 'drafts') {
+    if (!move.for) {
+      // review minor 3: an older row with no version is for no version: drafts
+      key = 'drafts'; note = `${move.because.entry} names no version of the job, so it moves nothing: drafts until the owner says yes for this version (record.mjs key).`;
+    } else if (now && move.for !== now) {
+      key = 'drafts';
+      note = `The job folder has changed since ${move.because.entry} moved the key to ${move.level} (for version ${move.for}, now ${now}): drafts again until proven, and the owner's yes for the new version, one level at a time. ${BACK_STEP}`;
+    } else if (key === 'acts') {
+      // B3: acts only from asks for the same version, since the last move back to drafts
+      const lastBack = moves.map((m) => m.level).lastIndexOf('drafts');
+      const asks = moves.slice(lastBack + 1, -1).filter((m) => m.level === 'asks' && m.for === move.for).at(-1);
+      if (!asks) { key = 'drafts'; note = `${move.because.entry} moves the key to acts with no yes to asks before it for this version: a key moves one level at a time, so it is drafts.`; }
+      else {
+        const proof = freshProofOf(es, moves, move.for, move.at);
+        if (proof.needed && !proof.entry) { key = 'asks'; note = `The job changed since an earlier yes, and no proof of version ${move.for} is recorded before ${move.because.entry} (record.mjs proved): it stays at asks until it is proven.`; move = asks; }
+      }
+    }
   }
-  const key = move ? move.key : 'drafts';
-  let note = '';
-  if (!approval) note = 'No approval of this job is recorded.';
-  else if (approval.current === false) note = `The job folder has changed since ${approval.entry} was approved: it is no longer the version the owner approved (${approval.version}, now ${approval.now}). It comes back for review.`;
-  return { key, because: move ? move.because : null, approval, note };
+  const brain = { level: key, move };
+  // The server's half (Andrew's record, show_board's key). The board shows the lower of the two; a server level is read only
+  // when a valid yes in the brain matches it by level, entry and version (review minor 1: not only the newest row).
+  let half = 'both';
+  if (server && typeof server === 'object' && RANK[server.level] !== undefined) {
+    if (server.level === 'drafts') {
+      if (key !== 'drafts') { key = 'drafts'; note = `Andrew's record shows the key at drafts${server.reason ? ` (${server.reason})` : ''}: the job is drafts. Record it in the brain too (record.mjs takeback). ${BACK_STEP}`; move = null; }
+    } else {
+      const match = moves.find((m) => m.level === server.level && m.because.entry === server.ruling && m.for === server.for_version);
+      if (!match || (now && match.for !== now)) {
+        key = 'drafts'; move = null;
+        note = `Andrew's record shows the key at ${server.level}${server.ruling ? ` on ${server.ruling}` : ''}, with no recorded yes for it${now && match ? ' for the job as it is now' : ''} in the decisions document: moved with no recorded yes, so it is drafts. ${BACK_STEP}`;
+      } else if (RANK[server.level] < RANK[key]) {
+        key = server.level; move = match;
+        note = `Andrew's record shows the key at ${server.level} on ${server.ruling}: the job is ${server.level}, the lower of the two records.`;
+      }
+    }
+  } else half = 'brain';
+  const keyNote = note || (half === 'brain' && key !== 'drafts' ? "Andrew's record was not read here, so this is the brain's half only." : '');
+  if (!note) {
+    if (!approval) note = 'No approval of this job is recorded.';
+    else if (approval.current === false) note = `The job folder has changed since ${approval.entry} was approved: it is no longer the version the owner approved (${approval.version}, now ${approval.now}). It comes back for review.`;
+  }
+  return { key, because: move && move.level === key ? move.because : null, for: move && move.level === key ? move.for : null, approval, note, keyNote, half, brain: brain.level };
 }
 
 // ---- reading tables and headings by what they say, never by position ----
@@ -163,49 +238,41 @@ export function planOf(text, { slug, name, whole } = {}) {
 }
 
 // ---- the count ----
-// Entries are the dated headings ("## yyyy-mm-dd"), put in order by their dates: the earliest is the baseline, the latest the count
-// after. Each entry's first table is read by its column headers. What cannot be read is said so, with no number made up.
-export function countOf(text) {
-  const t = String(text || '');
-  if (!t.trim()) return { baseline: null, latest: null, notRead: ['there is no results document in the brain folder'] };
-  const ls = t.split(/\r?\n/), hs = heads(ls);
-  const dated = hs.map((h) => { const m = /^(\d{4}-\d\d-\d\d)\b:?\s*(.*)$/.exec(h.text); return m ? { ...h, date: m[1], title: m[2] } : null; }).filter(Boolean);
-  if (!dated.length) return { baseline: null, latest: null, notRead: ['the board found no dated entry (a heading "## yyyy-mm-dd") in the results document'] };
-  const entries = dated.map((d) => { const next = hs.find((x) => x.i > d.i && x.level <= d.level); return { ...d, lines: ls.slice(d.i + 1, next ? next.i : ls.length) }; }).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.i - b.i));
-  const notRead = [];
-  // An entry's tables are all read, each by its own headers: a table with a Now column is a count (before and now); one without is a
-  // baseline (a number each). The direction is the table's own Direction or Change column; where it has none, none is shown.
-  const read = (e) => {
-    const rows = []; let kind = null;
-    for (const tb of tablesIn(e.lines)) {
-      const nameC = colOf(tb.header, /^(measure|metric)/), before = colOf(tb.header, /^before|^baseline|^count$|^number/), now = colOf(tb.header, /^now/);
-      if (nameC < 0 || before < 0) { notRead.push(`the board could not read a table in the entry dated ${e.date}`); continue; }
-      const k = now >= 0 ? 'count' : 'baseline';
-      if (kind && kind !== k) { notRead.push(`the board did not read a ${k} table in the entry dated ${e.date}, which also holds a ${kind} table`); continue; }
-      kind = k;
-      const dir = colOf(tb.header, /^(direction|change)/), bas = colOf(tb.header, /counted or estimate|^basis/), num = colOf(tb.header, /^#$/);
-      // A column the board has no name for may hold the direction ("Which way"): then the direction is not "none stated", it is not read.
-      const strange = dir >= 0 ? [] : tb.rawHeader.map((h, j) => (j === nameC || j === before || j === now || j === bas || j === num || !h ? null : `"${h}"`)).filter(Boolean);
-      const andList = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : a[0]);
-      for (const r of tb.rows.filter((x) => x[nameC])) {
-        if (k === 'baseline') { rows.push({ name: r[nameC], count: r[before] ?? null, basis: bas >= 0 ? r[bas] || null : null }); continue; }
-        const nowV = r[now] ?? null, c = dir >= 0 ? String(r[dir] || '').toLowerCase().replace(/[*_]/g, '').trim() : '';
-        const direction = /^(worse|flat|better)\b/.test(c) ? c.match(/^(worse|flat|better)/)[1] : /not counted|cannot tell|no count/i.test(String(nowV)) ? 'not counted'
-          : dir >= 0 && c ? `could not read the direction "${plain(r[dir])}" (the board reads worse, flat or better)`
-          : dir < 0 && strange.length ? `could not read the direction (the table has ${strange.length > 1 ? 'columns' : 'a column'} the board does not know: ${andList(strange)})` : null;
-        rows.push({ n: num >= 0 ? r[num] : null, name: r[nameC], before: r[before] ?? null, now: nowV, direction, basis: direction === 'not counted' ? 'not counted' : labelKind(bas >= 0 ? r[bas] : '') });
-      }
-    }
-    if (!kind) { notRead.push(`the board could not read the table of the entry dated ${e.date}`); return { kind: null, date: e.date, title: e.title, rows: null }; }
-    return { kind, date: e.date, title: e.title, rows };
-  };
-  const first = entries[0], last = entries[entries.length - 1];
-  const f = read(first), l = entries.length > 1 && last.date !== first.date ? read(last) : null;
-  const out = (e) => (e ? { date: e.date, title: e.title, rows: e.rows } : null);
-  if (!l) return f.kind === 'count' ? { baseline: null, latest: out(f), notRead } : { baseline: out(f), latest: null, notRead };
-  if (f.kind === 'count') notRead.push(`the earliest entry (${f.date}) holds before and now columns, not a baseline: it was not read as the baseline`);
-  if (l.kind === 'baseline') { notRead.push(`the latest entry (${l.date}) holds a baseline table, not a count: it was not read as the count after`); return { baseline: f.kind === 'baseline' ? out(f) : null, latest: { date: l.date, title: l.title, rows: null }, notRead }; }
-  return { baseline: f.kind === 'baseline' ? out(f) : null, latest: out(l), notRead };
+// The count is on the board: the pick's starting measure and each count under it (ruling E.1). The board format's compare works out each count's
+// comparison; it is read here and handed to the drawing as it comes, never worked out again. What cannot be read is said so, in words.
+const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+export function countFromBoard(board, pick, why) {
+  const none = (w) => ({ pick: pick || null, measure: null, wants: null, counts: [], notRead: [w] });
+  if (!isObj(board)) return none(why || 'there is no counted board in the Jobs folder yet (the newest file in its boards folder is the current one)');
+  if (!pick) return none("no pick is named for this job: the job folder's facts.json has none");
+  const v = validate(board);
+  if (!v.ok) return none(`the counted board is not one the board format takes (${v.errors[0]})`);
+  const k = (board.picks || []).find((x) => isObj(x) && x.id === pick);
+  if (!k) return none(`the counted board has no pick "${pick}"`);
+  const r = isObj(k.build) ? k.build : null;
+  if (k.label !== 'approved' || !r || !isObj(r.proof) || !isObj(r.proof.measure)) return none('the board holds no record of this job to count against (the pick is not approved, or Build has not written its starting measure)');
+  const cmp = compare(board)[pick];
+  if (!cmp) return none('the board holds no counted starting measure for this job to count against');
+  const counts = (Array.isArray(r.counts) ? r.counts : []).filter(isObj).map((c) => ({ ...c, comparison: cmp.counts.find((e) => e.id === c.id) || null }));
+  return { pick, measure: r.proof.measure, wants: r.proof.wants || null, counts, notRead: [] };
+}
+// the counted board's own place: <business> - Jobs/boards/<yyyy-mm-dd>-board.json, the newest by name (a second on a day ends -2) is the current one
+const BOARD_FILE = /^(\d{4}-\d\d-\d\d)-board(?:-(\d+))?\.json$/;
+export function boardFiles(folder) {
+  if (!folder || !existsSync(folder)) return [];
+  return readdirSync(folder).map((f) => ({ f, m: BOARD_FILE.exec(f) })).filter((x) => x.m).map((x) => ({ file: x.f, day: x.m[1], n: x.m[2] ? Number(x.m[2]) : 1 }))
+    .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.n - b.n));
+}
+export function newestBoardFile(folder) { const l = boardFiles(folder); return l.length ? join(folder, l[l.length - 1].file) : null; }
+// the board in a Jobs folder: { board, why } (board null, and why in words, where there is none or it cannot be read)
+export function boardIn(jobsdir) {
+  const f = jobsdir ? newestBoardFile(join(jobsdir, 'boards')) : null;
+  if (!f) return { board: null, why: null };
+  try { return { board: JSON.parse(readFileSync(f, 'utf8')), why: null }; } catch { return { board: null, why: `the newest board file (${basename(f)}) is not a board saved as JSON` }; }
+}
+// the pick a job counts, from the one fact its folder holds
+export function pickOfJob(jobdir) {
+  try { const p = jobdir && existsSync(join(jobdir, 'facts.json')) ? JSON.parse(readFileSync(join(jobdir, 'facts.json'), 'utf8')).pick : null; return typeof p === 'string' && p ? p : null; } catch { return null; }
 }
 
 // ---- one process ----
@@ -216,7 +283,7 @@ const ident = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').r
 export function folderesOf(decisions) {
   return [...new Set(entriesOf(decisions).flatMap((e) => { const a = /\(folder ([a-z0-9-]+)\)/.exec(e.what || ''), t = KEYTAG.exec(e.version || ''); return [a && a[1], t && t[2]].filter(Boolean); }))];
 }
-export function processOf({ plan, decisions, people, results }, { slug, name, jobdir, month, job, known: given }) {
+export function processOf({ plan, decisions, people, board, boardWhy }, { slug, name, jobdir, month, job, known: given, pick }) {
   const m = month || new Intl.DateTimeFormat('en-CA').format(new Date()).slice(0, 7);
   const checks = job?.runs?.[0]?.checks;
   const folders = folderesOf(decisions);
@@ -225,7 +292,7 @@ export function processOf({ plan, decisions, people, results }, { slug, name, jo
   const inRecord = folders.some((f) => ident(f) === ident(slug) || ident(f) === asked);
   const planR = planOf(plan, { slug, name, whole: list.length > 0 && !isKnown });
   const names = [...new Set(list.map((j) => j.slug))];
-  let match = null, keys = keysOf(decisions, people, { slug, jobdir });
+  let match = null, keys = keysOf(decisions, people, { slug, jobdir, server: job?.key });
   if (list.length && !isKnown && !planR.found) {
     match = { state: 'unknown', note: `The board does not know a job called "${name || slug}". A job is found by its whole name or its short name (its folder), never a part of it. It knows: ${names.join(', ')}.` };
     keys = { key: null, because: null, approval: null, note: 'Not read: the board does not know this job.', unknown: true };
@@ -240,7 +307,7 @@ export function processOf({ plan, decisions, people, results }, { slug, name, jo
     match,
     plan: planR,
     keys,
-    count: { ...countOf(results), corrections: ruledOf(decisions, m) },
+    count: { ...countFromBoard(board, pick || pickOfJob(jobdir), boardWhy), corrections: ruledOf(decisions, m) },
     tested: checks ? { passed: checks.passed, total: checks.total } : null,
     used: job?.verdicts ? { sent_as_is: job.verdicts.sent_as_is, changed: job.verdicts.changed, not_sent: job.verdicts.not_sent } : null,
   };
@@ -258,29 +325,36 @@ export function wordsOf(p) {
   }
   const k = p.keys;
   if (k.unknown) L.push(`Keys (${p.job.name}): ${k.note}`);
-  else L.push(`Keys (${p.job.name}): ${k.key} on the record. ${k.because ? `${k.because.entry}, ${k.because.who}, ${k.because.when}, moved it.` : 'No ruling by the owner has moved this key.'} The setting itself is the owner's, in Claude; the board cannot see it.`);
+  else L.push(`Keys (${p.job.name}): ${k.key} on the record. ${k.because ? `${k.because.entry}, ${k.because.who}, ${k.because.when}, moved it${k.for ? `, for job version ${k.for}` : ''}.` : 'No ruling by the owner has moved this key.'} The setting itself is the owner's, in Claude; the board cannot see it.${k.keyNote ? ` ${k.keyNote}` : ''}`);
   if (k.unknown) { /* said above */ } else if (k.approval) L.push(`  Approval: ${k.approval.entry}, ${k.approval.who}, ${k.approval.when}, job version ${k.approval.version}${k.approval.current === true ? '; the job folder is still that version' : k.approval.current === false ? `; ${k.note}` : ''}`);
   else L.push(`  ${k.note}`);
   L.push(`Tested: ${p.tested ? `${p.tested.passed} of ${p.tested.total} checks passed on the last run` : 'no checks reported yet'}`);
   L.push(`In real use: ${p.used ? `the owner sent ${p.used.sent_as_is} as written, changed ${p.used.changed}, did not send ${p.used.not_sent}` : 'nothing yet'}`);
   const c = p.count;
-  const rowsOf = (e, f) => (e.rows ? e.rows.map(f) : [`  the board could not read the table of the entry dated ${e.date}`]);
-  if (c.latest) { L.push(`Count (${c.latest.date}${c.baseline ? `, against the baseline of ${c.baseline.date}` : ', the entry carries its own before and now'}):`); L.push(...rowsOf(c.latest, (x) => `  ${x.name}: before ${say(x.before, 'not read')}, now ${say(x.now, 'not read')} (${[say(x.direction, 'no direction stated'), say(x.basis, 'not labelled')].filter((y, i, a) => a.indexOf(y) === i).join('; ')})`)); }
-  else if (c.baseline) { L.push(`Count: only the baseline of ${c.baseline.date} so far, no count after the job yet:`); L.push(...rowsOf(c.baseline, (x) => `  ${x.name}: ${say(x.count, 'not read')}`)); }
-  else L.push(`Count: ${(c.notRead && c.notRead[0]) || 'no results document yet'} (the board could not read it)`);
+  const said = (n, of) => (typeof of === 'number' ? `${n} of ${of}` : `${n}`), WHY = { n: 'the number is not said yet', of: 'what it is out of is not said yet', dates: 'its dates are not said yet', record: 'its record is not said yet', wants: 'the owner has not said which direction is good' };
+  if (c.counts.length) {
+    const m = c.measure;
+    L.push(`Count (on the counted board; the start was ${said(m.n, m.of)} ${m.unit}, ${m.from} to ${m.to}):`);
+    for (const x of c.counts) {
+      const e = x.comparison, cmp = e && e.computed ? CK_WORDS.resultMid(e) : `no comparison yet (${e && WHY[e.why] ? WHY[e.why] : 'a part is not known yet'})`;
+      L.push(`  ${say(x.from, 'dates not said')} to ${say(x.to, 'dates not said')}: ${typeof x.n === 'number' ? said(x.n, x.of) : 'not read'} ${say(x.unit, '')}: ${cmp}${Array.isArray(x.changed) && x.changed.length ? ` What changed: ${x.changed.join('; ')}.` : ''}`);
+    }
+  } else if (c.measure) L.push(`Count: the board holds the start (${said(c.measure.n, c.measure.of)} ${c.measure.unit}, ${c.measure.from} to ${c.measure.to}) and no count after the job yet.`);
+  else L.push(`Count: ${(c.notRead && c.notRead[0]) || 'nothing is counted on the board yet'} (the board could not read it)`);
   L.push(`  Corrections in ${c.corrections.month} (the whole business's, not this job's): ${c.corrections.n} (rulings in the brain's dated history${c.corrections.n ? ': ' + c.corrections.entries.join(', ') : ''})`);
   return L.join('\n');
 }
 
-// What carry-in.mjs calls: every job in what show_board answered gets its process, read from the brain folder.
+// What carry-in.mjs calls: every job in what show_board answered gets its process, read from the brain folder and the counted board in the
+// Jobs folder (jobsdir/boards/, the newest file by name), the job's pick being the fact `pick` in the job's own folder.
 export function attach(jobs, brain, { jobsdir, month } = {}) {
   const doc = (n) => { const f = join(brain, n + '.md'); return existsSync(f) ? readFileSync(f, 'utf8') : ''; };
-  const docs = { plan: doc('plan'), decisions: doc('decisions'), people: doc('people'), results: doc('results') };
-  if (!docs.plan && !docs.decisions && !docs.results) return jobs;
+  const docs = { plan: doc('plan'), decisions: doc('decisions'), people: doc('people') }, counted = boardIn(jobsdir);
+  if (!docs.plan && !docs.decisions && !counted.board) return jobs;
   for (const s of Object.keys(jobs)) {
     const j = jobs[s];
     const jd = jobsdir && existsSync(join(jobsdir, s)) ? join(jobsdir, s) : null;
-    jobs[s] = { ...j, process: processOf(docs, { slug: s, name: j.name, jobdir: jd, month, job: j, known: Object.keys(jobs).map((x) => ({ slug: x, name: jobs[x].name })) }) };
+    jobs[s] = { ...j, process: processOf({ ...docs, board: counted.board, boardWhy: counted.why }, { slug: s, name: j.name, jobdir: jd, month, job: j, known: Object.keys(jobs).map((x) => ({ slug: x, name: jobs[x].name })) }) };
   }
   return jobs;
 }
@@ -288,7 +362,7 @@ export function attach(jobs, brain, { jobsdir, month } = {}) {
 function main(argv) {
   const f = {};
   for (let i = 0; i < argv.length; i++) { const a = argv[i]; if (a === '--words') f.words = true; else if (a.startsWith('--')) f[a.slice(2)] = argv[++i]; }
-  if (!f.brain || !f.job) { console.error('use: process.mjs --brain <documents folder> --job <short name or name> [--jobs <file>] [--jobdir <folder>] [--month yyyy-mm] [--words]'); process.exit(3); }
+  if (!f.brain || !f.job) { console.error('use: process.mjs --brain <documents folder> --job <short name or name> [--board <file>] [--pick <id>] [--jobs <file>] [--jobdir <folder>] [--month yyyy-mm] [--words]'); process.exit(3); }
   let job = null, all = null;
   if (f.jobs) {
     const d = JSON.parse(readFileSync(f.jobs, 'utf8')), sc = d.structuredContent || d.result?.structuredContent || d;
@@ -297,7 +371,9 @@ function main(argv) {
   }
   const doc = (n) => { const p = join(f.brain, n + '.md'); return existsSync(p) ? readFileSync(p, 'utf8') : ''; };
   const slug = job?.slug || f.job.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  const p = processOf({ plan: doc('plan'), decisions: doc('decisions'), people: doc('people'), results: doc('results') }, { slug, name: job?.name || f.job, jobdir: f.jobdir, month: f.month, job, known: all });
+  let board = null, boardWhy = null;
+  if (f.board) { try { board = JSON.parse(readFileSync(f.board, 'utf8')); } catch { boardWhy = `${basename(f.board)} is not a board saved as JSON`; } }
+  const p = processOf({ plan: doc('plan'), decisions: doc('decisions'), people: doc('people'), board, boardWhy }, { slug, name: job?.name || f.job, jobdir: f.jobdir, month: f.month, job, known: all, pick: f.pick });
   return f.words ? wordsOf(p) : JSON.stringify(p, null, 1);
 }
 const direct = () => { try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };

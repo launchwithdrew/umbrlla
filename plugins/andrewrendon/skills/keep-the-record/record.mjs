@@ -14,7 +14,12 @@
 //                            and one of: --doc <document> --replaces "<the words it replaces>"
 //                                        --doc <document> --new            (nothing in the record says otherwise)
 //                                        --doc <document> --settles E<n>   (the hold it settles)            the owner's
-//                            [--key drafts|asks|acts --job <the job's folder>]   moves that job's key; the doc must be the job's own settings.md
+//                            [--key drafts|asks|acts --job <the job's folder>]   moves that job's key, for its version now; the doc must be the job's own settings.md (the older way; key is the way)
+//   node record.mjs key      … --job <the job's folder> --to asks|acts --said "<their words>" --asked "<the question>" --answer "<their answer>"
+//       the owner's plain yes to a job asking before each send (asks) or sending on its own (acts), for the job's version now;
+//       changes nothing in the job's folder (M2.1)
+//   node record.mjs takeback … --job <the job's folder> [--said "<their words>"]
+//       one step, anyone the people document names: the job drafts again; no question, no yes (M2.1)
 //   node record.mjs hold     … --doc <document> --replaces "<the record's words>" --one "<who>|<yyyy-mm-dd>|<their words>"
 //                            [--other "<who>|<yyyy-mm-dd>|<their words>"] --asked "<the question to the owner>"
 //       anyone the people document names: two corrections that conflict, or someone other than the owner departing from
@@ -22,7 +27,7 @@
 //   node record.mjs review   … --job <the job's folder>
 //       marks the job for review when it changed since its latest approval; writes nothing when it did not
 //   node record.mjs proved   … --entry E<n> --proof <proof.md> --job <the job's folder>
-//       the job proved again after a ruling; names the approval it confirms again
+//       the job proved again after a ruling or a key move (M2.1: after the job changed, acts needs it); names the approval it confirms again
 //   node record.mjs verify <decisions.md>
 //       exit 0 when every entry, in every section, carries who, when and version; 1 when one does not
 //
@@ -37,12 +42,13 @@
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { join, basename, relative, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 
 const HEAD = '## Rulings, approvals and reviews';
 const HEADRE = /^#{1,6}\s*[*_]*\s*Rulings, approvals and reviews\s*[*_]*\s*$/;
 const INTRO = 'Written by the keep-the-record skill\'s script, one row each, never edited: who, when and a version on every row. An approval binds the version of the job the owner reviewed; a change to that job comes back for review.';
 const COLS = ['| Entry | When | Who | Kind | What | Version |', '|---|---|---|---|---|---|'];
-const KINDS = ['approval', 'ruling', 'hold', 'review', 'proof'];
+const KINDS = ['approval', 'ruling', 'hold', 'review', 'proof', 'key'];
 const NOT_COVERED = 'It covers the files named in Version; it does not cover each tool\'s own setting in Claude, the scheduled task\'s saved copy of the prompt, or the brain documents the job reads.';
 const PLAIN_YES = new Set(['yes', 'yeah', 'yep', 'yup', 'sure', 'ok', 'okay', 'correct', 'confirmed', 'right']);
 const YES_TAIL = new Set(['yes', 'please', 'from', 'now', 'on', 'change', 'it', 'do', 'go', 'ahead', 'thats', 'that', 'is', 'right', 'correct', 'confirmed']);
@@ -221,6 +227,26 @@ const approvalsOf = (es, folder) => es.filter((e) => kindOf(e) === 'approval' &&
 const approvedHex = (ap) => (ap.version.match(/^job ([0-9a-f]{12})/) || [])[1];
 const approvedEach = (ap) => Object.fromEntries((ap.version.split(' files: ')[1] || '').split(', ').filter(Boolean).map((x) => { const i = x.lastIndexOf(' '); return [x.slice(0, i), x.slice(i + 1)]; }));
 
+// M2.1, second pass (B2, B3): the rule for a move up, read with the board's own reading of the record (show-the-board/process.mjs),
+// so the record and the board never disagree on what moved. One level at a time: asks from drafts (or asks again, for a new
+// version); acts only from asks for the job's version now; after the job changed since an earlier yes, acts needs a fresh proof
+// of the version now (record.mjs proved). A piece job is never moved (review minor 8).
+const P = await import(join(fileURLToPath(new URL('.', import.meta.url)), '../show-the-board/process.mjs'));
+function upRule(decisions, people, job, to) {
+  const slug = basename(resolve(job)), v = jobVersion(job).version;
+  try { if (JSON.parse(readFileSync(join(job, 'facts.json'), 'utf8')).kind === 'piece') fail("Nothing is written: a piece job's key is not moved. It drafts."); } catch (e) { if (e && e.code !== 'ENOENT' && !(e instanceof SyntaxError)) throw e; }
+  const text = readFileSync(decisions, 'utf8'), ppl = readFileSync(people, 'utf8');
+  const k = P.keysOf(text, ppl, { slug, jobdir: job });
+  if (to === 'asks' && k.key === 'acts') fail(`Nothing is written: ${slug} is at acts. A key goes back to drafts in one step (takeback), then up one level at a time.`);
+  if (to === 'asks' && k.key === 'asks' && k.for === v) fail(`Nothing is written: ${slug} asks already, for version ${v}.`);
+  if (to === 'acts') {
+    if (!(k.key === 'asks' && k.for === v)) fail(`Nothing is written: a key moves one level at a time. ${slug} is at ${k.key}${k.for ? ` for version ${k.for}` : ''}; acts comes only from asks for the job's version now (${v}).`);
+    const es = P.entriesOf(text), proof = P.freshProofOf(es, P.keyMovesOf(es, ownerOf(ppl), slug), v);
+    if (proof.needed && !proof.entry) fail(`Nothing is written: ${slug} changed since an earlier yes, and no proof of version ${v} is recorded (record.mjs proved, after the owner approves this version). Prove it first.`);
+  }
+  return { slug, v };
+}
+
 if (cmd === 'version') {
   const dir = argv[1]; if (!dir || !existsSync(dir)) fail('usage: record.mjs version <the job\'s folder>', 3);
   const v = jobVersion(dir); console.log(`${v.version} (${v.files.join(', ')})`);
@@ -287,9 +313,35 @@ if (cmd === 'version') {
     if (basename(d) !== 'settings.md' || resolve(join(d, '..')) !== resolve(jd)) fail('Nothing is written: a key moves only on a ruling about that job\'s own settings record (settings.md in the job\'s folder).');
     const slug = basename(resolve(jd));
     if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) fail('Nothing is written: the job\'s folder must be named in lowercase words joined by dashes, as the kit names the job.');
-    keyTag = `; key=${level}; job=${slug}`;
+    // M2.1: a key is for one version of the job: the folder as the owner said yes to it.
+    if (level !== 'drafts') upRule(w.decisions, need('people'), jd, level);
+    keyTag = `; key=${level}; job=${slug}; for=${jobVersion(jd).version}`;
   }
   append(w.decisions, { when: w.when, who: w.who, kind: 'ruling', what: `"${said}" Asked: "${asked}" Answer: "${answer}" Why: ${why ? why : 'not given'}`, version: `${version}${keyTag}` });
+} else if (cmd === 'key' || cmd === 'takeback') {
+  // M2.1: a job's key, written as an entry of its own kind (key), never a correction. The key moves on nothing in the job's
+  // folder: the settings record keeps the starting settings, and the version the yes is for is the folder as it is now.
+  // key: the owner's plain yes, in conversation, for one version. takeback: one step, by the owner or anyone the people
+  // document names, in conversation, with no question and no yes: the job drafts again.
+  const w = writeArgs();
+  const job = jobArg(), slug = basename(resolve(job)), v = jobVersion(job);
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) fail('Nothing is written: the job\'s folder must be named in lowercase words joined by dashes, as the kit names the job.');
+  if (!v.files.length) fail('Nothing is written: the job\'s folder holds nothing.');
+  if (cmd === 'key') {
+    ownersOnly(w, "Moving a job's key");
+    const to = need('to');
+    if (!['asks', 'acts'].includes(to)) fail(`Nothing is written: --to must be asks or acts, not "${to}". To take a key back, use takeback.`);
+    const said = oneLine('said', need('said')), asked = oneLine('asked', need('asked'), 300), answer = oneLine('answer', need('answer'), 300);
+    if (!isPlainYes(answer)) fail(`Nothing is written: "${answer}" is not a plain yes. The job stays as it is.`);
+    upRule(w.decisions, need('people'), job, to);
+    append(w.decisions, { when: w.when, who: w.who, kind: 'key', what: `The job "${jobName(job)}" ${to === 'acts' ? 'may send on its own' : 'asks before each send'}. "${said}" Asked: "${asked}" Answer: "${answer}"`, version: `job ${v.version}; key=${to}; job=${slug}; for=${v.version}` });
+    // B1: no setting in Claude is named here. The server's answer to record_key_move names the one setting, and only when it accepts.
+    console.log(`Next: record_key_move with job ${slug}, to ${to}, for_version ${v.version} and ruling the id above. Change nothing in Claude until it accepts: its answer names the one setting to change. If it refuses, change nothing; the board and the drafting prompt stay at the lower level.`);
+  } else {
+    const said = opt('said') ? oneLine('said', opt('said')) : null;
+    append(w.decisions, { when: w.when, who: w.who, kind: 'key', what: `The job "${jobName(job)}" is taken back to drafts.${said ? ` Said: "${said}"` : ''}`, version: `job ${v.version}; key=drafts; job=${slug}; for=${v.version}` });
+    console.log(`Then, in Claude: set the job's sending tool to Blocked on the connector's page, and remove it from the scheduled task's "Always allowed" list. Record it with record_key_move (job ${slug}, to drafts), and save the drafting task's prompt again from fill-task-prompt.mjs.`);
+  }
 } else if (cmd === 'hold') {
   const w = writeArgs();
   const d = docArg(), words = need('replaces'), asked = oneLine('asked', need('asked'), 300);
@@ -319,7 +371,7 @@ if (cmd === 'version') {
   const eid = need('entry'), proof = need('proof'), job = jobArg();
   if (!existsSync(proof)) fail(`Nothing is written: ${proof} is not there.`);
   const es = readEntries(readFileSync(w.decisions, 'utf8'));
-  if (!es.some((e) => e.entry === eid && kindOf(e) === 'ruling')) fail(`Nothing is written: ${eid} is not a ruling in ${basename(w.decisions)}.`);
+  if (!es.some((e) => e.entry === eid && ['ruling', 'key'].includes(kindOf(e)))) fail(`Nothing is written: ${eid} is not a ruling or a key move in ${basename(w.decisions)}.`);
   const ap = approvalsOf(es, basename(job)).at(-1), v = jobVersion(job);
   const conf = !ap ? 'No approval of the job is recorded.' : approvedHex(ap) === v.version ? `It confirms ${ap.entry} again (job ${v.version}).` : `The job is not the version approved in ${ap.entry} (now ${v.version}): it confirms no approval; run review.`;
   append(w.decisions, { when: w.when, who: w.who, kind: 'proof', what: `The job "${jobName(job)}" proved again on past work after ${eid}: ${basename(proof)}, shown to the owner. ${conf}`, version: `proof ${docVersion(proof)} after ${eid}` });
@@ -333,5 +385,5 @@ if (cmd === 'version') {
   console.log(`${es.length} entries, ${bad.length} without who, when or version`);
   process.exit(bad.length || dup.length ? 1 : 0);
 } else {
-  fail('usage: record.mjs version|compare|approve|ruling|hold|review|proved|verify … (the head of this file says how)', 3);
+  fail('usage: record.mjs version|compare|approve|ruling|key|takeback|hold|review|proved|verify … (the head of this file says how)', 3);
 }

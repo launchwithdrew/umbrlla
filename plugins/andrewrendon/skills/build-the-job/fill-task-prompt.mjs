@@ -2,6 +2,9 @@
 // gives the facts as JSON and never writes any of the prompts itself; Build saves the output unchanged, with the facts.
 //   node fill-task-prompt.mjs <facts.json> <the job's folder>   writes task-prompt.md, before-task.md (the message kind only), after-task.md, facts.json
 //   node fill-task-prompt.mjs --print <facts.json>              prints the task prompt only
+//   node fill-task-prompt.mjs --print <facts.json> --record <decisions.md> --people <people.md> --job <the job's folder> --server <show_board.json>
+//                                                               the task prompt at the job's key, the lower of the brain's record
+//                                                               and Andrew's (M2.1), for the scheduled task's saved copy
 //   node fill-task-prompt.mjs --compare <facts.json> <file>     exit 0 when <file> is the task prompt byte for byte, 1 when not
 //   node fill-task-prompt.mjs --after <facts.json> <report key>  prints the after-task's prompt with the job's report key in
 //                                                               it, writes nothing: that is what the after-task's scheduled
@@ -20,6 +23,12 @@
 //   driveAt   where that folder is, as "Google Drive"
 //   beforeAt  when the before-task runs, just before the drafting task, as "weekday at 6:50 a.m."
 //   afterAt   when the after-task runs, after the drafting task, as "weekday at 10 a.m."
+//   pick      (optional, either kind) the job's pick on the counted board, as "sameday": its id, letters and digits, at most 24. It is kept in
+//             facts.json for the weekly count's prompt, which names it; it is in no prompt this script writes.
+//   rests     (optional, either kind, M2.2) what the job rests on, as { "documents": ["offer-and-prices"] }: the brain documents it takes its rules from, one to
+//             twelve names, each one line. It is kept in facts.json, so a rule that changes is found from the records (keep-the-record's rests-on.mjs);
+//             it is in no prompt this script writes, and a change to it is a change to the job. The tools a job rests on are in its settings.md and the
+//             model it was proved on is the line "Proved on model: <name>" in its proof.md.
 // The task prompt is plain Claude's: it names none of Andrew's tools and not the jobs folder.
 //
 // A second kind of job (M1.6a): one that writes ONE PIECE on a schedule. Its facts say "kind": "piece"; a facts file without
@@ -34,7 +43,7 @@
 // document named by today's date in the "pieces" folder of the job's folder, and what the owner published is saved by them as
 // a document named by the piece's date in its "published" folder; the after-task reports the first and compares with the second.
 import { readFileSync, writeFileSync, mkdirSync, realpathSync, existsSync } from 'node:fs';
-import { join, basename } from 'node:path';
+import { join, basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const BREAK = new RegExp('[\\r\\n\\u0085\\u2028\\u2029]');
@@ -51,7 +60,17 @@ const kindOf = (f) => {
   throw new Error('kind must be "piece" (a job that writes one piece) or left out (a job that answers messages)');
 };
 const PIECE_LINES = ['writes', 'when', 'owner', 'first', 'business', 'brainAt'], PIECE_NAMES = ['job', 'jobFolder', 'jobsFolder', 'driveAt', 'afterAt'];
-const PIECE_ALLOWED = new Set(['kind', ...PIECE_LINES, ...PIECE_NAMES]);
+const PIECE_ALLOWED = new Set(['kind', 'pick', 'rests', ...PIECE_LINES, ...PIECE_NAMES]);
+// the one optional fact the count uses: the pick's id on the board (it changes no prompt)
+const pickFact = (f) => { if (f.pick !== undefined && !(typeof f.pick === 'string' && /^[a-z0-9]{1,24}$/.test(f.pick))) throw new Error('pick must be the pick\'s id on the board: lowercase letters and digits, at most 24'); };
+// M2.2: the optional fact `rests`: the brain documents the job takes its rules from (it changes no prompt)
+const restsFact = (f) => {
+  if (f.rests === undefined) return;
+  const r = f.rests;
+  if (!r || typeof r !== 'object' || Array.isArray(r) || Object.keys(r).some((k) => k !== 'documents')) throw new Error('rests must be { "documents": [ ... ] } and nothing else');
+  if (!Array.isArray(r.documents) || r.documents.length < 1 || r.documents.length > 12) throw new Error('rests.documents must list one to twelve brain documents');
+  for (const d of r.documents) { line('each of rests.documents', d); if (d.length > 80) throw new Error('each of rests.documents must be at most 80 characters'); }
+};
 function pieceFacts(f) {
   for (const k of Object.keys(f)) {
     if (PIECE_ALLOWED.has(k)) continue;
@@ -61,6 +80,8 @@ function pieceFacts(f) {
   }
   for (const k of PIECE_LINES) line(k, f[k]);
   for (const k of PIECE_NAMES) name(k, f[k]);
+  pickFact(f);
+  restsFact(f);
 }
 function piecePrompt(f) {
   pieceFacts(f);
@@ -77,6 +98,8 @@ Save the piece in the "pieces" folder of that same job folder only when it is fi
 export function taskPrompt(f) {
   if (kindOf(f) === 'piece') return piecePrompt(f);
   for (const k of KEYS) line(k, f[k]);
+  pickFact(f);
+  restsFact(f);
   if (!Array.isArray(f.steps) || f.steps.length < 1 || f.steps.length > 2) throw new Error('steps must hold one or two steps');
   for (const s of f.steps) for (const k of ['find', 'draft']) line(`each step's ${k}`, s[k]);
   const out = `Every ${f.when}, do this for ${f.owner} at ${f.business}.
@@ -88,6 +111,27 @@ Write each draft the way ${f.first} writes ${f.theirs}: read ${f.their} sent ${f
   if (OURS.test(out)) throw new Error(`the task prompt may not name Andrew's tools: ${out.match(OURS)[0]}`);
   if (typeof f.jobsFolder === 'string' && f.jobsFolder.trim() && out.toLowerCase().includes(f.jobsFolder.toLowerCase())) throw new Error('the task prompt may not name the jobs folder');
   return out;
+}
+
+// M2.1: the drafting prompt at the job's recorded key. At drafts it is taskPrompt's, byte for byte. At asks or acts, by the
+// owner's yes for this version of the job (read from the brain's decisions document by the board's keysOf, which reads drafts
+// for a folder changed since the yes), its one "Drafts only" sentence becomes the level's, with the three things that never
+// move. The prompt kept in the job's folder stays the drafts form, so the job's version does not change with its key; this form
+// is for the scheduled task's saved copy, printed again whenever the job changes.
+const DRAFTS_TAIL = (f) => `Drafts only: never send anything. When you finish, tell ${f.first} in a few lines what you drafted and anything you could not work out.`;
+const NEVER = 'Always leave as a draft, and never send: anything about money leaving the business, anything binding (a contract, or a price, a date or a promise the company brain does not give), and any reply to an upset customer.';
+export function taskPromptAt(f, keys) {
+  const out = taskPrompt(f);
+  if (!keys || keys.key === 'drafts' || !keys.because) return out;
+  if (kindOf(f) === 'piece') throw new Error("a piece job's key is not moved: it drafts");
+  const yes = `${keys.because.entry}, for version ${keys.for || 'unknown'} of this job`;
+  const tail = keys.key === 'acts'
+    ? `${f.first} has said yes to this job sending on its own (${yes}): when a draft is ready and nothing in ${f.their} rules holds it back, send it by ${f.sent}. ${NEVER} If sending is refused or asks for approval, leave the draft. When you finish, tell ${f.first} in a few lines what you sent, what you left as drafts and why, and anything you could not work out.`
+    : `${f.first} has said yes to this job asking before each send (${yes}): when a draft is ready, ask to send it by ${f.sent}, and send it only if ${f.first} approves; if nobody answers, leave the draft. ${NEVER} When you finish, tell ${f.first} in a few lines what you sent, what you left as drafts and why, and anything you could not work out.`;
+  if (!out.includes(DRAFTS_TAIL(f))) throw new Error('the drafting prompt does not end as the script writes it');
+  const at = out.replace(DRAFTS_TAIL(f), tail);
+  if (OURS.test(at)) throw new Error(`the task prompt may not name Andrew's tools: ${at.match(OURS)[0]}`);
+  return at;
 }
 
 const where = (f) => `the "${f.jobFolder}" folder in the "${f.jobsFolder}" folder in ${f.driveAt}`;
@@ -148,7 +192,26 @@ Then tell ${f.first} in one line what you reported.
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const a = process.argv.slice(2);
   try {
-    if (a[0] === '--print') process.stdout.write(taskPrompt(JSON.parse(readFileSync(a[1], 'utf8'))));
+    if (a[0] === '--print' && a.length === 2) process.stdout.write(taskPrompt(JSON.parse(readFileSync(a[1], 'utf8'))));
+    else if (a[0] === '--print') {
+      // M2.1: --print <facts.json> --record <decisions.md> --people <people.md> --job <the job's folder> [--server <show_board.json>]
+      // Second pass (B1): the level is the JOINED key, the lower of the brain's record and Andrew's (show_board's key for the job,
+      // saved as a file), as the board reads it. Without Andrew's record the prompt is the drafts prompt.
+      const o = {}; for (let i = 2; i < a.length; i += 2) { if (!['--record', '--people', '--job', '--server'].includes(a[i]) || a[i + 1] === undefined) throw new Error('--print <facts.json> takes --record <decisions.md> --people <people.md> --job <the job\'s folder> [--server <show_board.json>]'); o[a[i].slice(2)] = a[i + 1]; }
+      if (!o.record || !o.people || !o.job) throw new Error('--print <facts.json> takes --record, --people and --job together');
+      const f = JSON.parse(readFileSync(a[1], 'utf8'));
+      if (basename(resolve(o.job)) !== f.jobFolder) throw new Error(`the job's folder must be named ${f.jobFolder}`);
+      let server = null;
+      if (o.server) {
+        const d = JSON.parse(readFileSync(o.server, 'utf8')), sc = d.structuredContent || d.result?.structuredContent || d;
+        server = ((sc && sc.jobs) || []).find((j) => j && j.slug === f.jobFolder)?.key || null;
+        if (!server) throw new Error(`the show_board answer in ${o.server} has no key for the job ${f.jobFolder}`);
+      }
+      const { keysOf } = await import('../show-the-board/process.mjs');
+      const keys = keysOf(readFileSync(o.record, 'utf8'), readFileSync(o.people, 'utf8'), { slug: f.jobFolder, jobdir: o.job, server: server || { level: 'drafts' } });
+      if (!server) process.stderr.write("Andrew's record (--server, show_board's answer saved as a file) was not given: the prompt is printed at drafts.\n");
+      process.stdout.write(taskPromptAt(f, keys));
+    }
     else if (a[0] === '--after' && a.length === 3) process.stdout.write(afterTask(JSON.parse(readFileSync(a[1], 'utf8')), a[2]));
     else if (a[0] === '--compare') {
       const same = readFileSync(a[2], 'utf8') === taskPrompt(JSON.parse(readFileSync(a[1], 'utf8')));
@@ -170,6 +233,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
       writeFileSync(join(a[1], 'after-task.md'), at);
       writeFileSync(join(a[1], 'facts.json'), JSON.stringify(f, null, 1) + '\n');
       console.log(piece ? `wrote task-prompt.md, after-task.md and facts.json in ${a[1]} (a piece job has no before-task; steps.md is the owner's and is left as it is)` : `wrote task-prompt.md, before-task.md, after-task.md and facts.json in ${a[1]}`);
-    } else { console.log('usage: fill-task-prompt.mjs <facts.json> <job folder> | --print <facts.json> | --compare <facts.json> <file> | --after <facts.json> <report key>'); process.exit(3); }
+    } else { console.log('usage: fill-task-prompt.mjs <facts.json> <job folder> | --print <facts.json> [--record <decisions.md> --people <people.md> --job <job folder> --server <show_board.json>] | --compare <facts.json> <file> | --after <facts.json> <report key>'); process.exit(3); }
   } catch (e) { console.log(`refused: ${e.message}`); process.exit(1); }
 }

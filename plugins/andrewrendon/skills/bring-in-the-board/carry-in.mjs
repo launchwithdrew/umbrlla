@@ -27,7 +27,7 @@ import { readFileSync, existsSync, realpathSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
-import { FORMAT, CARRIED, validate, claimKeys } from './board-format.mjs';
+import { FORMAT_V1 as FORMAT, CARRIED, validateV1 as validate, claimKeys } from './board-format.mjs';
 import { attach, wordsOf } from '../show-the-board/process.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
