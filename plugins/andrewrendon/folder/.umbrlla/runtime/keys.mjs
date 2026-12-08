@@ -116,6 +116,12 @@ export function decide(keys, call, { asked = false, base = [], shelf = {} } = {}
     return asked ? { decision: 'ask', why: op === 'yes' ? `the owner's yes for ${call.kind}: from now on it goes out without asking, with a receipt each time` : `taking back the owner's yes for ${call.kind}` }
       : refuse("the owner's yes is given with the owner there, never in a run nobody watches");
   }
+  // A13: the umbrlla code, kept or forgotten, is the owner's as the yes is: keeping it gives the yes for the two kinds that carry it.
+  if (tool === 'umbrlla:care') {
+    if (op === 'status') return none('reading whether an umbrlla code is kept');
+    return asked ? { decision: 'ask', why: op === 'keep' ? "keeping the business's umbrlla code: from now on doctor's report (numbers and pointers only) and a question's reference may go to Andrew, with a receipt each time" : "forgetting the business's umbrlla code: nothing goes to Andrew from here" }
+      : refuse("the umbrlla code is kept or forgotten with the owner there, never in a run nobody watches");
+  }
   const kind = kindOf(call, shelf);
   if (!kind) return none('it does not go out: the host decides');
   if (!wellFormed(keys)) return refuse('keys.json is missing or not umbrlla.keys/2, so nothing may go out and the record cannot be read', kind);   // only going out needs the record (rule 2)

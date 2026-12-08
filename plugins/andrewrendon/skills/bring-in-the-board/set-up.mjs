@@ -6,6 +6,10 @@
 // anywhere and nothing is asked of Andrew's server. Run it from the plugin as released (its folder/ beside its skills/).
 //
 //   node set-up.mjs --board <board file> --into <folder> --model <the model running this> [--brain <folder of the business's documents>] [--today YYYY-MM-DD]
+//   node set-up.mjs --name <the business's name> [--what <what it does, in the owner's words>] --into <folder> --model <...> [--brain <folder>] [--today YYYY-MM-DD]
+//
+// Amendment 13 (plug and play): no board is needed. With --name and no --board, the folder is made from the first thing the owner says
+// about the business: a board with its name and what it does and nothing else, which the AI and the owner fill in as the work goes.
 //
 // A board with a proposed fix and nothing picked is the normal case: it is set up, and brain/what-matters-first.md says nothing is
 // picked yet. Every figure stays the owner's own. Exit 0 set up; 2 refused with the reason (nothing more is done after a refusal).
@@ -18,10 +22,18 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url)), PLUGIN = path.resolve(HERE, '..', '..');
 const a = process.argv.slice(2), get = (k) => (a.includes(k) ? a[a.indexOf(k) + 1] : undefined);
 const refuse = (m) => { console.error(m); process.exit(2); };
-const boardFile = get('--board'), into = get('--into');
-if (!boardFile || !into || !get('--model')) refuse('Use: node set-up.mjs --board <board file> --into <folder> --model <the model running this> [--brain <folder>] [--today YYYY-MM-DD]');
+let boardFile = get('--board'); const into = get('--into');
+if ((!boardFile && !get('--name')) || !into || !get('--model')) refuse('Use: node set-up.mjs (--board <board file> | --name <the business\'s name> [--what <what it does>]) --into <folder> --model <the model running this> [--brain <folder>] [--today YYYY-MM-DD]');
 const RUNTIME = path.join(PLUGIN, 'folder', '.umbrlla', 'runtime');
 if (!fs.existsSync(path.join(RUNTIME, 'compile.mjs')) || !fs.existsSync(path.join(PLUGIN, '.claude-plugin', 'plugin.json'))) refuse('This runs from the plugin as released (umbrlla 3), with its folder/ beside its skills/. It is not there here.');
+if (!boardFile) {
+  const name = String(get('--name')).trim(), what = String(get('--what') ?? '').trim();
+  if (!name || name.length > 240 || what.length > 240 || /[\r\n]/.test(name + what)) refuse('The business\'s name and what it does are each one line, 240 letters at most.');
+  if (fs.existsSync(path.join(path.resolve(into), 'board.json'))) refuse(`${path.resolve(into)} is set up already (it has its board.json). To set it up again, give the board file.`);
+  const COLUMNS = ['attract', 'sell', 'deliver', 'paid', 'keep'];
+  boardFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'umbrlla-start-')), 'board.json');
+  fs.writeFileSync(boardFile, JSON.stringify({ format: 'andrewrendon.board/2', name, what, where: '', objective: '', columns: Object.fromEntries(COLUMNS.map((c) => [c, { steps: [], who: [], on: [], none: [] }])), people: [], things: [], pains: [], picks: [], links: [], next: [], stays: [] }, null, 2) + '\n');
+}
 let board; try { board = JSON.parse(fs.readFileSync(boardFile, 'utf8')); } catch { refuse(`${boardFile} cannot be read as a board file.`); }
 if (board?.format !== 'andrewrendon.board/2') refuse(`${boardFile} is not a board from andrewrendon.com (andrewrendon.board/2)${board?.carry ? ': a board from before December goes into a company brain with carry-in.mjs' : ''}.`);
 const root = path.resolve(into);

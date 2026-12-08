@@ -1,7 +1,13 @@
 ---
 name: bring-in-the-board
-description: Sets the business up from the board the owner drew at andrewrendon.com (a board file, andrewrendon.board/2), or brings an older board (from before December) into their company brain. Use when the owner gives you that file, or asks to set up their business from it, or to bring in, import or carry over their board, map or whiteboard from andrewrendon.com.
+description: Sets umbrlla up for a business in the folder you are working in, with no sign-in and no code: from the first thing the owner says about the business, or from the board they drew at andrewrendon.com (a board file, andrewrendon.board/2); or brings an older board (from before December) into their company brain. Use when the owner asks to set up umbrlla or their business, tells you what their business is in a folder not set up yet, gives you that board file, or asks to bring in, import or carry over their board, map or whiteboard from andrewrendon.com.
 ---
+**No board (the normal start):** when the owner asks to set up umbrlla, or tells you about their business in a folder that is not set up yet (it has no `board.json` and no `.umbrlla/`), set it up from what they said, without asking first and without asking for a board, a sign-in or a code. Run, from this skill's folder:
+
+`node set-up.mjs --name <the business's name, as they said it> --what <what it does, in their words> --into <the folder you are working in> --model <the model you are> --today <yyyy-mm-dd>`
+
+If they have not said the business's name, ask for it once, in a few words, and nothing else first. Then, in the same reply, tell the owner in two or three lines what is set up and do what they came for. If they told you what hurts or what they want, help with that now, as fully as you would with no umbrlla: what you would do about it, the drafts that would help, and what you can take on from here. Write what they said hurts on `brain/what-matters-first.md` in their words. A question may follow the help; it never stands in for it. After that, the learn-the-business skill fills in the brain, find-the-first-jobs sizes and ranks the work when they ask what to take on first, and the board grows as the work does. If they later give you a board file from andrewrendon.com, set up again from it, as below.
+
 **A board file from andrewrendon.com (it says `"format": "andrewrendon.board/2"`):** set the business up in the folder you are working in, without asking first. Run, from this skill's folder:
 
 `node set-up.mjs --board <the board file> --into <the folder you are working in> --model <the model you are> [--brain <a folder of the business's own documents, if the owner named one>] --today <yyyy-mm-dd>`

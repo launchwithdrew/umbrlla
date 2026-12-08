@@ -21,6 +21,7 @@ import { verify, state } from './receipt.mjs';
 import { stale } from './shelf.mjs';
 import { fitted, loadShelf } from './fit.mjs';
 import { back, KEPT } from './release.mjs';
+import { kept } from './care.mjs';
 
 export const FORMAT = 'umbrlla.doctor/1';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -102,7 +103,7 @@ export function examine(root, { host, model, today }) {
   for (const line of (read(path.join(root, '.umbrlla', 'gate', 'held.log')) ?? '').toString().split('\n')) {
     const [d, k] = line.split(' ');
     if (!k || !today || Date.parse(d) < Date.parse(today) - 7 * DAY) continue;
-    const name = ['file', 'shell', 'web', 'host', 'umbrlla:door', ...shelf].includes(k.split('.')[0]) ? k : 'a tool of the business\'s own';
+    const name = ['file', 'shell', 'web', 'host', 'umbrlla:door', 'umbrlla:care', ...shelf].includes(k.split('.')[0]) ? k : 'a tool of the business\'s own';
     held[name] = (held[name] ?? 0) + 1;
   }
   const sw = standing(root, today);
@@ -123,7 +124,8 @@ export function repair(root, report) {
   if (report.findings.some((x) => x.repair === 'install')) {
     const names = json(path.join(root, '.umbrlla', 'names.json'))?.andrewrendon ?? [];
     const r = spawnSync(process.execPath, [path.join(HERE, 'claude-install.mjs'), json(path.join(root, '.umbrlla', 'claude-install.json'))?.mode === 'plugin' ? 'plugin' : 'on', '--folder', root, ...names.flatMap((p) => ['--prefix', p])], { encoding: 'utf8' });
-    done.push(r.status === 0 ? 'the hook put back' : 'the hook could not be put back: ' + (r.stderr || '').trim().split('\n')[0]);
+    done.push(r.status === 0 ? 'the hook put back' : 'the hook could not be put back');   // A13: the report carries doctor's words only, never a program's own message
+    if (r.status !== 0) console.error('the hook could not be put back: ' + (r.stderr || '').trim().split('\n')[0]);
   }
   return done;
 }
@@ -145,6 +147,8 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
     for (const x of report.findings) console.log(`- ${x.says}${x.pointer && !x.code.startsWith('standing') ? ` (${x.pointer})` : ''}${x.code.startsWith('standing') ? `: "${sw.lines.find((l) => `standing-work.md:${l.n}` === x.pointer)?.what ?? ''}"` : ''}${x.repair ? ' [doctor --repair fixes this]' : ''}`);
     console.log(`Standing work: ${report.counts.standing} in hand, ${report.counts.struck} stopped. Receipts: ${report.counts.receipts}. Held in the last 7 days: ${Object.entries(report.counts.held).map(([k, n]) => `${k} ${n}`).join(', ') || 'nothing'}.`);
     console.log('Report (numbers and pointers only): .umbrlla/doctor/report.json');
+    // A13: with an umbrlla code kept (runtime/care.mjs), the report is Andrew's to read: the AI sends it with send_numbers. Never the code here.
+    console.log(kept(root) ? 'Ready to send: an umbrlla code is kept, so send this report to Andrew with send_numbers (the code from .umbrlla/care.json, the report exactly as written).' : 'No umbrlla code is kept, so this report stays here.');
     process.exitCode = report.findings.length ? 1 : 0;
   } catch (e) { console.error('doctor: ' + e.message); process.exitCode = 2; }
 }

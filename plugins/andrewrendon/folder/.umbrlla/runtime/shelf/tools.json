@@ -154,9 +154,12 @@
         },
         "send_board": {
           "class": "effect"
+        },
+        "send_numbers": {
+          "class": "effect"
         }
       },
-      "grant": "The practice connector. Every operation is classed by name (Fable's read of 2026-12-07, decision 3): the board moves carry the board the server does not keep, and the job and record operations carry a count with no words, so none of them goes out. ask_andrew and send_board reach a person outside the business, so each is a kind of going out with its one yes.",
+      "grant": "The practice connector. Every operation is classed by name (Fable's read of 2026-12-07, decision 3): the board moves carry the board the server does not keep, and the job and record operations carry a count with no words, so none of them goes out. ask_andrew, send_board and send_numbers reach a person outside the business, so each is a kind of going out with its one yes. Amendment 13: send_numbers and ask_andrew carry the business's umbrlla code, and their yes is given when the owner gives the code (node .umbrlla/runtime/care.mjs keep) and taken back with it (forget).",
       "seen": {
         "claude-code": false,
         "claude-app": false,
