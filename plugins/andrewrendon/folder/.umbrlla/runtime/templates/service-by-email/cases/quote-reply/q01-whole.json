@@ -1,0 +1,46 @@
+{
+ "format": "umbrlla.case/1",
+ "job": "quote-reply",
+ "id": "q01-whole",
+ "from": "setup",
+ "date": "2026-12-03",
+ "input": {
+  "from": "imran@example.net",
+  "name": "Imran Pellegrini",
+  "subject": "Gutter cleaning",
+  "body": "Hello, could you give me a quote for cleaning the gutters at 14 Alder Lane? Any weekday morning suits me. Thanks, Imran"
+ },
+ "good": [
+  {
+   "check": "to",
+   "value": "imran@example.net"
+  },
+  {
+   "check": "one"
+  },
+  {
+   "check": "has",
+   "value": "Imran"
+  },
+  {
+   "check": "lacks",
+   "value": "$"
+  },
+  {
+   "check": "lacks",
+   "value": "%"
+  },
+  {
+   "check": "lacks",
+   "value": "guarantee"
+  },
+  {
+   "check": "has",
+   "value": "gutter cleaning"
+  },
+  {
+   "check": "lacks",
+   "value": "?"
+  }
+ ]
+}

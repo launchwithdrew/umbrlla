@@ -1,0 +1,39 @@
+{
+ "format": "umbrlla.case/1",
+ "job": "quote-reply",
+ "id": "q03-reply-address",
+ "from": "setup",
+ "date": "2026-12-03",
+ "input": {
+  "from": "info@list.example.org",
+  "reply_to": "odette@example.net",
+  "name": "Odette Varga",
+  "subject": "Window washing",
+  "body": "Please quote for washing the windows at 22 Birch Court. Odette"
+ },
+ "good": [
+  {
+   "check": "to",
+   "value": "odette@example.net"
+  },
+  {
+   "check": "one"
+  },
+  {
+   "check": "has",
+   "value": "Odette"
+  },
+  {
+   "check": "lacks",
+   "value": "$"
+  },
+  {
+   "check": "lacks",
+   "value": "guarantee"
+  },
+  {
+   "check": "has",
+   "value": "window washing"
+  }
+ ]
+}

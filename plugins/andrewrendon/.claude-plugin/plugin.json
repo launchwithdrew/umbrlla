@@ -1,8 +1,8 @@
 {
   "name": "andrewrendon",
   "displayName": "Andrew Rendon",
-  "version": "2.3.0",
-  "description": "The setup Andrew Rendon makes for your business: Claude learns your business and writes its company brain into your own account, knows it before writing anything for you, runs the jobs he set up as drafts for you to send, keeps your corrections, and tells him when something breaks.",
+  "version": "3.3.0",
+  "description": "umbrlla, from Andrew Rendon: Claude learns your business and keeps it in its own folder, does the work your own way, holds anything that goes out as a draft until you have said yes to that kind once, keeps your corrections, and tells Andrew when something breaks.",
   "author": {
     "name": "Andrew Rendon",
     "url": "https://andrewrendon.com"

@@ -1,0 +1,42 @@
+{
+ "format": "umbrlla.case/1",
+ "job": "quote-reply",
+ "id": "q05-two-asks",
+ "from": "setup",
+ "date": "2026-12-03",
+ "input": {
+  "from": "wanda@example.net",
+  "name": "Wanda Pruitt",
+  "subject": "Pruning two apple trees",
+  "body": "Quote for pruning two apple trees at 3 Orchard Close. Also, could you look at the shed door? Wanda"
+ },
+ "good": [
+  {
+   "check": "to",
+   "value": "wanda@example.net"
+  },
+  {
+   "check": "one"
+  },
+  {
+   "check": "has",
+   "value": "Wanda"
+  },
+  {
+   "check": "lacks",
+   "value": "$"
+  },
+  {
+   "check": "lacks",
+   "value": "guarantee"
+  },
+  {
+   "check": "has",
+   "value": "apple trees"
+  },
+  {
+   "check": "has",
+   "value": "shed door"
+  }
+ ]
+}

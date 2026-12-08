@@ -1,0 +1,113 @@
+{
+  "format": "umbrlla.template/1",
+  "trade": "service-by-email",
+  "for": "Owner-run service businesses whose enquiries arrive by email.",
+  "claims": "Rehearsed",
+  "records": [],
+  "questions": [
+    {
+      "ask": "How do enquiries reach you, and into which inbox?",
+      "part": "columns.attract.on"
+    },
+    {
+      "ask": "Who answers an enquiry, and who reads the answer before it goes?",
+      "part": "columns.sell.who"
+    },
+    {
+      "ask": "What happens between an enquiry arriving and a reply with a price leaving?",
+      "part": "columns.sell.steps"
+    },
+    {
+      "ask": "Where is the price sheet or fee schedule kept, if there is one, and which version is the one in force now?",
+      "part": "columns.sell.on"
+    },
+    {
+      "ask": "What does a slow or missed reply cost you in a month?",
+      "part": "pains"
+    },
+    {
+      "ask": "Which requests do you turn away, and which must you always see yourself?",
+      "part": "stays"
+    }
+  ],
+  "jobs": [
+    {
+      "id": "quote-reply",
+      "name": "Answer a request for a price as a draft",
+      "blanks": {
+        "who": "job.who",
+        "record": "proof.measure",
+        "start": "proof.measure",
+        "from": "proof.measure",
+        "to": "proof.measure",
+        "runs": "fit.runs",
+        "where": "fit.where",
+        "pause": "fit.pause",
+        "approver": "fit.approver",
+        "copy": "rehearsal.copy"
+      },
+      "build": {
+        "job": {
+          "starts": "An email asking for a price, a quote, an estimate or a proposal arrives",
+          "takes": "The email, and the price sheet or fee schedule if there is one",
+          "who": "{{who}}",
+          "rules": [
+            "Address the draft to the reply address if the email gives one, else to the sender",
+            "Write one draft for each email, covering every request in it",
+            "Ask for any detail the email left out",
+            "Give a price or fee only if it is on the price sheet or fee schedule in force",
+            "Promise no date and no result"
+          ],
+          "exceptions": [
+            "An email that is not a request for a price is listed for {{who}} and left unanswered"
+          ],
+          "good": "Every request for a price has one draft waiting, and the person only reads and sends it"
+        },
+        "change": "Draft the reply to each request for a price for {{who}} to read and send",
+        "proof": {
+          "measure": {
+            "counts": "Requests for a price with a reply sent within one day",
+            "record": "{{record}}",
+            "from": "{{from}}",
+            "to": "{{to}}",
+            "n": "{{start}}",
+            "unit": "requests"
+          },
+          "better": "A larger share answered within one day",
+          "quality": "Drafts that needed correcting before they were sent",
+          "wants": "higher"
+        },
+        "fit": {
+          "runs": "{{runs}}",
+          "where": "{{where}}",
+          "review": "{{who}} reads every draft before it is sent",
+          "alone": "nothing",
+          "exception": "Anything that is not a request for a price is listed for {{who}}",
+          "pause": "{{pause}}",
+          "approver": "{{approver}}"
+        },
+        "rehearsal": {
+          "copy": "{{copy}}",
+          "normal": "A request that gives every detail",
+          "exception": "A request that leaves out a detail the job needs, such as where it is or what it is for"
+        }
+      }
+    }
+  ],
+  "tools": [
+    {
+      "tool": "mail",
+      "ops": [
+        "read",
+        "search",
+        "create_draft"
+      ]
+    }
+  ],
+  "stays": [
+    "Sending any reply",
+    "Giving a price or fee that is not on the price sheet or fee schedule",
+    "Answering anything that is not a request for a price",
+    "Deleting, moving or forwarding mail"
+  ]
+}

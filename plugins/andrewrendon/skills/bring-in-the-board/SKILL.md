@@ -1,9 +1,14 @@
 ---
 name: bring-in-the-board
-description: Brings a whiteboard the owner carried out of Andrew Rendon's front room (a "...-whiteboard.json" board file) into the business's own company brain, as its "whiteboard" document. Use when the owner gives you that file, or asks to bring in, import or carry over their board, map or whiteboard from andrewrendon.com.
+description: Sets the business up from the board the owner drew at andrewrendon.com (a board file, andrewrendon.board/2), or brings an older board (from before December) into their company brain. Use when the owner gives you that file, or asks to set up their business from it, or to bring in, import or carry over their board, map or whiteboard from andrewrendon.com.
 ---
+**A board file from andrewrendon.com (it says `"format": "andrewrendon.board/2"`):** set the business up in the folder you are working in, without asking first. Run, from this skill's folder:
 
-The file is the picture of the business the owner worked out and corrected in the front room at andrewrendon.com, with what each thing on it is (said, an estimate, open, proposed), where it came from and when. Bringing it in puts it in their own account, beside what their brain already knows, without losing or changing anything either side said.
+`node set-up.mjs --board <the board file> --into <the folder you are working in> --model <the model you are> [--brain <a folder of the business's own documents, if the owner named one>] --today <yyyy-mm-dd>`
+
+It compiles the board into the folder (AGENTS.md, CLAUDE.md, the brain's first page, keys.json, standing-work.md), lays umbrlla in `.umbrlla/`, puts it to work here, and runs doctor. Then tell the owner, in a few lines, what is set up, and what matters first as the folder says it. A board with a proposed fix and nothing picked is the normal case: say what the board proposed, and that they pick in this conversation; when they pick, write it on `brain/what-matters-first.md` in their words. Every figure on the board is the owner's own (said, or worked out from what they said): say it that way, never as a measured fact. Anything that goes out stays a draft until their yes for that kind, as AGENTS.md says. If the script refuses, tell the owner why in plain words and change nothing by hand. Setting up again from a changed board shows what changes and keeps what the business wrote.
+
+**A board from before December (a file with a `carry` header, `andrewrendon.board/1`)** goes into the company brain as its "whiteboard" document:
 
 1. **Ask the owner which folder is their company brain**, and wait for the answer. Never pick one yourself, never search for one by the business's name, and never use a folder because its name looks like the business's: two businesses can share a name. If they have no brain yet, the learn-the-business skill builds one first.
 2. **Read what is there.** List the documents in that folder. If one is named "whiteboard", save its text as a file and pass that file after the board file; if the folder has no document by that name, pass `--no-whiteboard` and tell the owner the brain has no whiteboard yet. If you cannot list the folder, stop and say so: never pass `--no-whiteboard` on a guess. Save its other documents (how-we-work and the rest) as files `<name>.md` in one folder you pass as `--brain`.

@@ -1,0 +1,7 @@
+{
+  "description": "umbrlla: the hold on going out travels with the plugin. Silent except in a business's own work, where each call goes to that business folder's own gate.",
+  "hooks": {
+    "PreToolUse": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/hold.mjs\"" }] }],
+    "PostToolUse": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/hold.mjs\" --after" }] }]
+  }
+}

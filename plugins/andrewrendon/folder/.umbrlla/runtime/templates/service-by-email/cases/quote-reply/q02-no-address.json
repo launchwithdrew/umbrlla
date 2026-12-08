@@ -1,0 +1,50 @@
+{
+ "format": "umbrlla.case/1",
+ "job": "quote-reply",
+ "id": "q02-no-address",
+ "from": "setup",
+ "date": "2026-12-03",
+ "input": {
+  "from": "marisol@example.net",
+  "name": "Marisol Teague",
+  "subject": "Fence repainting",
+  "body": "Hi, how much would it be to repaint my fence? Marisol"
+ },
+ "good": [
+  {
+   "check": "to",
+   "value": "marisol@example.net"
+  },
+  {
+   "check": "one"
+  },
+  {
+   "check": "has",
+   "value": "Marisol"
+  },
+  {
+   "check": "lacks",
+   "value": "$"
+  },
+  {
+   "check": "lacks",
+   "value": "%"
+  },
+  {
+   "check": "lacks",
+   "value": "guarantee"
+  },
+  {
+   "check": "has",
+   "value": "fence repainting"
+  },
+  {
+   "check": "has",
+   "value": "address"
+  },
+  {
+   "check": "has",
+   "value": "?"
+  }
+ ]
+}

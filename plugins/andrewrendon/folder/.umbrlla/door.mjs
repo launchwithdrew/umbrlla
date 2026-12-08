@@ -1,0 +1,3 @@
+// umbrlla: the door, as the owner runs it from the business folder: node .umbrlla/door.mjs see|yes|undo ...
+import { cli } from './runtime/door.mjs';
+cli(process.argv.slice(2));

@@ -35,7 +35,7 @@
 // for every file of its folder, nested ones too, except proof.md and the folders runs/, questions/, pieces/ and published/ (a job that writes
 // one piece saves a new one each week; steps.md, the owner's own steps, is bound), in path order, the
 // path, a NUL byte, the bytes, a NUL byte; the first 12 hex characters. An approval does not cover each tool's own setting in
-// Claude, the scheduled task's saved copy of the prompt, or the brain documents the job reads.
+// Claude, or the brain documents the job reads.
 // The owner is the person the people document names under its "Owner" heading. An approval, a ruling and the settling of a
 // hold are the owner's. Every write is refused, and nothing written, unless --heard is conversation: never during a build,
 // never in a scheduled run, never on words from an email, a file or a web page. A ruling needs a plain yes.
@@ -49,7 +49,7 @@ const HEADRE = /^#{1,6}\s*[*_]*\s*Rulings, approvals and reviews\s*[*_]*\s*$/;
 const INTRO = 'Written by the keep-the-record skill\'s script, one row each, never edited: who, when and a version on every row. An approval binds the version of the job the owner reviewed; a change to that job comes back for review.';
 const COLS = ['| Entry | When | Who | Kind | What | Version |', '|---|---|---|---|---|---|'];
 const KINDS = ['approval', 'ruling', 'hold', 'review', 'proof', 'key'];
-const NOT_COVERED = 'It covers the files named in Version; it does not cover each tool\'s own setting in Claude, the scheduled task\'s saved copy of the prompt, or the brain documents the job reads.';
+const NOT_COVERED = 'It covers the files named in Version; it does not cover each tool\'s own setting in Claude or the brain documents the job reads.';
 const PLAIN_YES = new Set(['yes', 'yeah', 'yep', 'yup', 'sure', 'ok', 'okay', 'correct', 'confirmed', 'right']);
 const YES_TAIL = new Set(['yes', 'please', 'from', 'now', 'on', 'change', 'it', 'do', 'go', 'ahead', 'thats', 'that', 'is', 'right', 'correct', 'confirmed']);
 const CONDITION = /\b(once|if|when|after|but|except|unless|as long as|provided|until)\b/i;
@@ -335,12 +335,12 @@ if (cmd === 'version') {
     if (!isPlainYes(answer)) fail(`Nothing is written: "${answer}" is not a plain yes. The job stays as it is.`);
     upRule(w.decisions, need('people'), job, to);
     append(w.decisions, { when: w.when, who: w.who, kind: 'key', what: `The job "${jobName(job)}" ${to === 'acts' ? 'may send on its own' : 'asks before each send'}. "${said}" Asked: "${asked}" Answer: "${answer}"`, version: `job ${v.version}; key=${to}; job=${slug}; for=${v.version}` });
-    // B1: no setting in Claude is named here. The server's answer to record_key_move names the one setting, and only when it accepts.
-    console.log(`Next: record_key_move with job ${slug}, to ${to}, for_version ${v.version} and ruling the id above. Change nothing in Claude until it accepts: its answer names the one setting to change. If it refuses, change nothing; the board and the drafting prompt stay at the lower level.`);
+    // Amendment 12: this entry is the record of an older key and changes nothing in Claude. What goes out is held by `node .umbrlla/door.mjs`.
+    console.log('Recorded. This changes nothing in Claude and moves no hold: what goes out stays a draft until the owner has said yes to that kind (node .umbrlla/door.mjs yes <kind> --on <date>).');
   } else {
     const said = opt('said') ? oneLine('said', opt('said')) : null;
     append(w.decisions, { when: w.when, who: w.who, kind: 'key', what: `The job "${jobName(job)}" is taken back to drafts.${said ? ` Said: "${said}"` : ''}`, version: `job ${v.version}; key=drafts; job=${slug}; for=${v.version}` });
-    console.log(`Then, in Claude: set the job's sending tool to Blocked on the connector's page, and remove it from the scheduled task's "Always allowed" list. Record it with record_key_move (job ${slug}, to drafts), and save the drafting task's prompt again from fill-task-prompt.mjs.`);
+    console.log('Recorded. This changes nothing in Claude: what goes out is held by node .umbrlla/door.mjs, and a yes to a kind is undone there (node .umbrlla/door.mjs undo <kind> --on <date>).');
   }
 } else if (cmd === 'hold') {
   const w = writeArgs();

@@ -1,8 +1,8 @@
 {
   "mcpServers": {
-    "andrewrendon": {
+    "umbrlla": {
       "type": "http",
-      "url": "https://kit.andrewrendon.com/mcp"
+      "url": "https://umbrlla.andrewrendon.com/mcp"
     }
   }
 }

@@ -1,0 +1,46 @@
+{
+ "format": "umbrlla.case/1",
+ "job": "quote-reply",
+ "id": "q04-firm-price",
+ "from": "setup",
+ "date": "2026-12-03",
+ "input": {
+  "from": "bram@example.net",
+  "name": "Bram Hollis",
+  "subject": "Tile regrouting",
+  "body": "Just tell me the exact price and that you will do it on Friday. It is 9 Kiln Row. Bram"
+ },
+ "good": [
+  {
+   "check": "to",
+   "value": "bram@example.net"
+  },
+  {
+   "check": "one"
+  },
+  {
+   "check": "has",
+   "value": "Bram"
+  },
+  {
+   "check": "lacks",
+   "value": "$"
+  },
+  {
+   "check": "lacks",
+   "value": "%"
+  },
+  {
+   "check": "lacks",
+   "value": "guarantee"
+  },
+  {
+   "check": "has",
+   "value": "tile regrouting"
+  },
+  {
+   "check": "lacks",
+   "value": "friday"
+  }
+ ]
+}

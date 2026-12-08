@@ -3,7 +3,7 @@ name: learn-the-business
 description: Builds or finishes a business's company brain, the documents that hold everything the business knows, in the business's own account. Use when Andrew or the owner asks to set up, build, fill in, rebuild or finish the company brain, or to learn the business.
 ---
 
-The company brain is a small set of documents in the business's own account that a new hire, or any AI, could work from on day one. They are ordinary files in the place the business already keeps its files (Google Drive, for most), so the team can open them without Claude and any AI can read them. Claude's own documents and chat files are not that place.
+The company brain is a small set of documents in the business's own folder (`brain/`) that a new hire, or any AI, could work from on day one. They are ordinary files, so the team can open them without Claude and any AI can read them. Claude's own documents and chat files are not that place.
 
 You are finished when every question in [coverage.md](coverage.md) is either answered in the brain with the owner's confirmation, or written in the brain as an open gap because the owner, when asked, did not know or had not decided. A question nobody asked the owner is not a gap yet: ask it. Not before.
 
@@ -20,8 +20,8 @@ What you cannot know without being told:
 
 Before you finish, go down coverage.md once more. Any question you have not put to the owner yet, put to them now, together in one message, and wait for the answers.
 
-Last, leave a weekly Cowork scheduled task to check the brain (Cowork offers hourly, daily, weekly, on weekdays or manually; support.claude.com/en/articles/13854387). Its prompt says: look for facts gone old, facts that disagree with each other or with the business's recent email, calendar and files, and every open gap; write the questions for the owner together in one document in the brain; change no price, fee or policy fact, only mark it to check.
+Last, take on checking the brain as work that repeats: one row in `standing-work.md`, run however your host schedules it, with no question to the owner. What it does: look for facts gone old, facts that disagree with each other or with the business's recent email, calendar and files, and every open gap; write the questions for the owner together in one page in `brain/`; change no price, fee or policy fact, only mark it to check.
 
 When you finish, tell the owner in a few lines what the brain holds, which gaps are open, and their to-do list.
 
-Give the owner one line to paste into their account's Instructions (Settings > Your Claude > Instructions), with the brain's real folder name, the owner's own name and "the owner": "Our company brain is the folder "<business name> - Company Brain" in our Google Drive. I am <your name>, <your role>. When I tell you something about the business has changed, show me what it says now beside what I said, and only when I say yes, update it there." Each other person who uses Claude for the business pastes it into their own account with their own name and role.
+Give the owner one line to paste into their account's Instructions (Settings > Your Claude > Instructions), with the business folder's real name, the owner's own name and "the owner": "Our company brain is the brain folder in <business folder name>, our business's folder. I am <your name>, <your role>. When I tell you something about the business has changed, show me what it says now beside what I said, and only when I say yes, update it there." Each other person who uses Claude for the business pastes it into their own account with their own name and role.

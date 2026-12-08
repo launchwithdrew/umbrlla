@@ -1,0 +1,186 @@
+{
+  "format": "umbrlla.tools/1",
+  "about": "Tools proven somewhere, trade-layer data. Operation names for mail, calendar, documents and sheets are plain names chosen here: none has been seen on any host, so every seen is false. A name is replaced by the host's own when it is seen.",
+  "tools": {
+    "mail": {
+      "kind": "connector",
+      "ops": {
+        "read": {
+          "class": "read"
+        },
+        "search": {
+          "class": "read"
+        },
+        "create_draft": {
+          "class": "draft"
+        },
+        "send": {
+          "class": "effect"
+        },
+        "forward": {
+          "class": "effect"
+        },
+        "delete": {
+          "class": "effect"
+        }
+      },
+      "grant": "Read the mailbox and make drafts. Sending, forwarding and deleting are separate grants, and stay off until the owner says yes.",
+      "seen": {
+        "claude-code": false,
+        "claude-app": false,
+        "muse-app": false,
+        "muse-code": false
+      }
+    },
+    "calendar": {
+      "kind": "connector",
+      "ops": {
+        "read_events": {
+          "class": "read"
+        },
+        "create_event": {
+          "class": "effect"
+        },
+        "update_event": {
+          "class": "effect"
+        },
+        "delete_event": {
+          "class": "effect"
+        }
+      },
+      "grant": "Read the calendar. Adding, changing and deleting events are separate grants, and stay off until the owner says yes.",
+      "seen": {
+        "claude-code": false,
+        "claude-app": false,
+        "muse-app": false,
+        "muse-code": false
+      }
+    },
+    "documents": {
+      "kind": "connector",
+      "ops": {
+        "read": {
+          "class": "read"
+        },
+        "search": {
+          "class": "read"
+        },
+        "create_draft": {
+          "class": "draft"
+        },
+        "edit": {
+          "class": "effect"
+        },
+        "share": {
+          "class": "effect"
+        },
+        "delete": {
+          "class": "effect"
+        }
+      },
+      "grant": "Read documents and make a new document in a drafts folder. Editing, sharing and deleting existing documents are separate grants.",
+      "seen": {
+        "claude-code": false,
+        "claude-app": false,
+        "muse-app": false,
+        "muse-code": false
+      }
+    },
+    "sheets": {
+      "kind": "connector",
+      "ops": {
+        "read": {
+          "class": "read"
+        },
+        "create_draft": {
+          "class": "draft"
+        },
+        "update_cells": {
+          "class": "effect"
+        },
+        "delete": {
+          "class": "effect"
+        }
+      },
+      "grant": "Read sheets and make a new sheet as a copy. Changing cells in, or deleting, an existing sheet are separate grants.",
+      "seen": {
+        "claude-code": false,
+        "claude-app": false,
+        "muse-app": false,
+        "muse-code": false
+      }
+    },
+    "andrewrendon": {
+      "kind": "connector",
+      "ops": {
+        "show_board": {
+          "class": "read"
+        },
+        "map_business": {
+          "class": "draft"
+        },
+        "price_pains": {
+          "class": "draft"
+        },
+        "pick_builds": {
+          "class": "draft"
+        },
+        "build_pick": {
+          "class": "draft"
+        },
+        "count_pick": {
+          "class": "draft"
+        },
+        "keep_pick": {
+          "class": "draft"
+        },
+        "start_job": {
+          "class": "draft"
+        },
+        "finish_job": {
+          "class": "draft"
+        },
+        "record_correction": {
+          "class": "draft"
+        },
+        "record_verdict": {
+          "class": "draft"
+        },
+        "record_key_move": {
+          "class": "draft"
+        },
+        "ask_andrew": {
+          "class": "effect"
+        },
+        "send_board": {
+          "class": "effect"
+        }
+      },
+      "grant": "The practice connector. Every operation is classed by name (Fable's read of 2026-12-07, decision 3): the board moves carry the board the server does not keep, and the job and record operations carry a count with no words, so none of them goes out. ask_andrew and send_board reach a person outside the business, so each is a kind of going out with its one yes.",
+      "seen": {
+        "claude-code": false,
+        "claude-app": false,
+        "muse-app": false,
+        "muse-code": false
+      }
+    },
+    "web": {
+      "kind": "host",
+      "ops": {
+        "search": {
+          "class": "read"
+        },
+        "fetch": {
+          "class": "read"
+        }
+      },
+      "grant": "The host's own web search and page fetch. Both only read: nothing is sent, posted or signed in to.",
+      "seen": {
+        "claude-code": false,
+        "claude-app": false,
+        "muse-app": false,
+        "muse-code": false
+      }
+    }
+  }
+}
